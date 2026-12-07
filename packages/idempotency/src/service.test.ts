@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { fingerprint } from './service';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
+import { ConflictError } from '@birtalanrobert/http';
+import type { DataSource } from 'typeorm';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { IdempotencyRecord } from './entity';
+import { IdempotencyService, fingerprint } from './service';
 
 describe('fingerprint', () => {
   it('is stable for identical payloads', () => {
@@ -73,5 +77,85 @@ describe('fingerprint', () => {
 
   it('produces a sha256 hex digest', () => {
     expect(fingerprint({ a: 1 })).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+/**
+ * One key's row in place of the table, behind a data source that only opens
+ * transactions. Enough to show what `begin` decides about time; what the
+ * locking and the commit boundaries do against PostgreSQL is in
+ * `service.integration.test.ts`.
+ */
+function oneKeyStore() {
+  let row: IdempotencyRecord | null = null;
+
+  const manager = {
+    findOne: async () => row,
+    remove: async () => {
+      row = null;
+    },
+    create: (_entity: unknown, values: Partial<IdempotencyRecord>) => ({
+      id: '00000000-0000-4000-8000-000000000001',
+      ...values,
+    }),
+    save: async (_entity: unknown, record: IdempotencyRecord) => {
+      row = record;
+      return record;
+    },
+  };
+
+  const dataSource = {
+    createQueryRunner: () => ({
+      manager,
+      isTransactionActive: true,
+      connect: async () => undefined,
+      startTransaction: async () => undefined,
+      commitTransaction: async () => undefined,
+      rollbackTransaction: async () => undefined,
+      release: async () => undefined,
+    }),
+  } as unknown as DataSource;
+
+  return { dataSource, row: () => row };
+}
+
+describe('a key, against the installed time source', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  it('replays a completed key until it expires, and lets it be claimed afresh at exactly that moment', async () => {
+    const clock = fixedTime('2031-04-05T10:00:00Z');
+    useTimeSource(clock);
+    const store = oneKeyStore();
+    const service = new IdempotencyService(store.dataSource, { ttlMs: 60 * 60_000 });
+
+    expect(await service.begin('k1', 'orders', { a: 1 })).toMatchObject({ outcome: 'proceed' });
+    expect(store.row()).toMatchObject({
+      claimedAt: new Date('2031-04-05T10:00:00Z'),
+      expiresAt: new Date('2031-04-05T11:00:00Z'),
+    });
+    Object.assign(store.row()!, { status: 'completed', responseStatus: 201, responseBody: '{}' });
+
+    clock.set('2031-04-05T10:59:59.999Z');
+    expect(await service.begin('k1', 'orders', { a: 1 })).toMatchObject({
+      outcome: 'replay',
+      status: 201,
+    });
+
+    clock.set('2031-04-05T11:00:00Z');
+    expect(await service.begin('k1', 'orders', { a: 1 })).toMatchObject({ outcome: 'proceed' });
+  });
+
+  it('treats a claim as abandoned only once its lock timeout has passed', async () => {
+    const clock = fixedTime('2031-04-05T10:00:00Z');
+    useTimeSource(clock);
+    const claims = new IdempotencyService(oneKeyStore().dataSource, { lockTimeoutMs: 5 * 60_000 });
+
+    await claims.begin('k1', 'orders', { a: 1 });
+
+    clock.advance(5 * 60_000);
+    await expect(claims.begin('k1', 'orders', { a: 1 })).rejects.toBeInstanceOf(ConflictError);
+
+    clock.advance(1);
+    expect(await claims.begin('k1', 'orders', { a: 1 })).toMatchObject({ outcome: 'proceed' });
   });
 });

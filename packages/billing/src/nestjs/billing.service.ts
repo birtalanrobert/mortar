@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { now as currentTime, nowMs } from '@birtalanrobert/clock';
 import type { DataSource } from 'typeorm';
 import { InjectDataSource } from '@birtalanrobert/database';
 import { runInTenantTransaction } from '@birtalanrobert/tenancy';
@@ -106,7 +107,7 @@ export class BillingService {
     const plan = await this.plan(subscription.planCode);
 
     const daysPastDue = subscription.pastDueSince
-      ? Math.floor((Date.now() - subscription.pastDueSince.getTime()) / 86_400_000)
+      ? Math.floor((nowMs() - subscription.pastDueSince.getTime()) / 86_400_000)
       : 0;
 
     /*
@@ -263,7 +264,7 @@ export class BillingService {
       );
     }
 
-    const now = input.now ?? new Date();
+    const now = input.now ?? currentTime();
     const status = input.status ?? 'active';
 
     await this.remember(tenantId, {
@@ -347,17 +348,25 @@ export class BillingService {
    * outage that stops a product from working.
    */
   async record(tenantId: string, meter: string, day: string, quantity: number): Promise<void> {
+    /*
+     * `created_at` and `updated_at` are written from the process's clock.
+     *
+     * A raw statement passes no ORM subscriber, so left out they would fall
+     * back to the column's `DEFAULT now()` — the database's clock, which is not
+     * the one a test fixes or a local environment moves forward.
+     */
     await runInTenantTransaction(
       this.dataSource,
       (scoped) =>
         scoped.query(
-          `INSERT INTO "mortar_usage_records" ("tenant_id", "meter", "day", "quantity")
-           VALUES ($1, $2, $3, $4)
+          `INSERT INTO "mortar_usage_records"
+             ("tenant_id", "meter", "day", "quantity", "created_at", "updated_at")
+           VALUES ($1, $2, $3, $4, $5, $5)
            ON CONFLICT ("tenant_id", "meter", "day")
              DO UPDATE SET "quantity" = "mortar_usage_records"."quantity" + EXCLUDED."quantity",
                            "reported_at" = NULL,
-                           "updated_at" = now()`,
-          [tenantId, meter, day, quantity],
+                           "updated_at" = EXCLUDED."updated_at"`,
+          [tenantId, meter, day, quantity, currentTime()],
         ),
       { tenantId },
     );
@@ -392,8 +401,9 @@ export class BillingService {
       this.dataSource,
       (scoped) =>
         scoped.query(
-          `INSERT INTO "mortar_usage_records" ("tenant_id", "meter", "day", "quantity")
-           VALUES ($1, $2, $3, $4)
+          `INSERT INTO "mortar_usage_records"
+             ("tenant_id", "meter", "day", "quantity", "created_at", "updated_at")
+           VALUES ($1, $2, $3, $4, $5, $5)
            ON CONFLICT ("tenant_id", "meter", "day")
              DO UPDATE SET "quantity" = EXCLUDED."quantity",
                            "reported_at" = CASE
@@ -401,8 +411,9 @@ export class BillingService {
                                THEN "mortar_usage_records"."reported_at"
                              ELSE NULL
                            END,
-                           "updated_at" = now()`,
-          [tenantId, meter, day, quantity],
+                           "updated_at" = EXCLUDED."updated_at"`,
+          // The times from the process's clock, for the reason given in `record`.
+          [tenantId, meter, day, quantity, currentTime()],
         ),
       { tenantId },
     );
@@ -460,7 +471,7 @@ export class BillingService {
    * Each day is reported as one event, which the provider de-duplicates on the
    * reference we send.
    */
-  async reportUsage(tenants: readonly string[], before = new Date()): Promise<number> {
+  async reportUsage(tenants: readonly string[], before = currentTime()): Promise<number> {
     const owed: Array<{
       id: string;
       tenant_id: string;
@@ -509,12 +520,17 @@ export class BillingService {
         reference: `${row.tenant_id}-${row.meter}-${row.day}`,
       });
 
-      /* Bound as well, for the same reason: the `UPDATE` sees no rows without it. */
+      /*
+       * Bound as well, for the same reason: the `UPDATE` sees no rows without
+       * it. The time it was reported is the process's, like every other time
+       * this package writes, rather than the database's.
+       */
       await runInTenantTransaction(
         this.dataSource,
         (scoped) =>
-          scoped.query(`UPDATE "mortar_usage_records" SET "reported_at" = now() WHERE "id" = $1`, [
+          scoped.query(`UPDATE "mortar_usage_records" SET "reported_at" = $2 WHERE "id" = $1`, [
             row.id,
+            currentTime(),
           ]),
         { tenantId: row.tenant_id },
       );
@@ -560,7 +576,7 @@ export class BillingService {
       await this.remember(tenantId, {
         ...(event.paid
           ? { pastDueSince: null }
-          : { status: 'past_due' as const, pastDueSince: new Date() }),
+          : { status: 'past_due' as const, pastDueSince: currentTime() }),
       });
 
       return true;

@@ -1,4 +1,5 @@
-import { Column, CreateDateColumn, Index, PrimaryGeneratedColumn } from 'typeorm';
+import { CreatedAt, deleteGuardSql, dropDeleteGuardSql } from '@birtalanrobert/database';
+import { Column, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
  * Every state change, append-only — as a base class rather than a table.
@@ -78,30 +79,31 @@ export abstract class TransitionLogEntity {
   detail!: Record<string, unknown> | null;
 
   /**
-   * When it happened — and the column definition matters as much as the type.
+   * When it happened, from the process's time source — and strictly after the
+   * subject's previous move.
    *
-   * **Default it to `clock_timestamp()`, never `now()`.** In PostgreSQL `now()`
-   * is the *transaction's* start time, identical for every row written inside
-   * it, and products write two moves in one transaction on ordinary paths: an
-   * order opened and confirmed in one breath, a request created and immediately
-   * submitted. Both rows then carry the same microsecond, and the only
-   * remaining tie-break is a random UUID.
+   * `TransitionLog` writes it, from `now()` in `@birtalanrobert/clock`, so a
+   * test that fixes the time or a local environment that moves it forward sees
+   * moves happen at that time rather than at PostgreSQL's. Two moves of one
+   * subject can easily ask for the same instant: a fixed test clock answers
+   * the same millisecond every time, and products write two moves in one
+   * breath on ordinary paths — an order opened and confirmed, a request
+   * created and immediately submitted. `reverse` finds the last move with
+   * `ORDER BY occurred_at DESC, id DESC`, and with a tie the id is a random
+   * UUID rather than a tie-break, so the wrong move would be undone, silently.
+   * That is why `TransitionLog` stamps each move at least a millisecond after
+   * the one before it, which a JavaScript `Date` can represent exactly.
+   *
+   * The column's own default is only for a row written by something other
+   * than this ORM. Give it `clock_timestamp()`, never `now()`: in PostgreSQL
+   * `now()` is the *transaction's* start time, identical for every row written
+   * inside it.
    *
    * ```sql
    * "occurred_at" timestamptz NOT NULL DEFAULT clock_timestamp()
    * ```
-   *
-   * Nothing in this package can detect the mistake for you, and that is worth
-   * knowing rather than assuming otherwise. `reverse` finds the last move with
-   * `ORDER BY occurred_at DESC, id DESC`, and with a tie the id is a random
-   * UUID rather than a tie-break — so the wrong move is undone, silently. A
-   * guard was attempted here and removed: TypeORM hands this column back as a
-   * JavaScript `Date`, which is millisecond-precision, so comparing two of them
-   * reports a tie for rows that are genuinely microseconds apart and refuses
-   * reversals that are perfectly well-defined. Detecting it properly needs the
-   * comparison done in SQL, or an insertion-order column on this table.
    */
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreatedAt()
   occurredAt!: Date;
 }
 
@@ -140,6 +142,17 @@ export interface AppendOnlyOptions {
    * own rule — is byte-for-byte what it was. A column cannot be both.
    */
   readonly mutable?: readonly string[];
+
+  /**
+   * Refuse deletion too, except by the role that runs retention sweeps.
+   *
+   * The stronger promise, for a product that erases a subject through its
+   * sweep rather than by deleting it in place: the application role can then
+   * neither rewrite nor remove history, and the sweep still removes what the
+   * retention schedule says must go. Without it, deletes are allowed, for the
+   * reason the function below gives.
+   */
+  readonly refuseDelete?: { readonly sweepRole: string };
 }
 
 /**
@@ -167,8 +180,8 @@ export interface AppendOnlyOptions {
  * and `mutable` keeps the record append-only while its reader's marks beside
  * it change; see {@link AppendOnlyOptions}.
  *
- * **A DELETE is permitted, and that is the whole of what "append-only" means
- * here.** It has to be: these tables carry a foreign key to their subject with
+ * **A DELETE is permitted unless `refuseDelete` names a sweep role, and that is
+ * the whole of what "append-only" means here by default.** It has to be: these tables carry a foreign key to their subject with
  * `ON DELETE CASCADE` in every product that uses them, so refusing deletes
  * would mean a customer's right to erasure could not be honoured without
  * dropping this trigger first — done under time pressure, on production, and
@@ -293,11 +306,15 @@ export function appendOnlySql(table: string, options: AppendOnlyOptions = {}): s
     `CREATE TRIGGER ${table}_no_rewrite
        BEFORE UPDATE ON "${table}"
        FOR EACH ROW EXECUTE FUNCTION ${guard}()`,
+    ...(options.refuseDelete
+      ? deleteGuardSql(table, { exceptRole: options.refuseDelete.sweepRole })
+      : []),
   ];
 }
 
 export function dropAppendOnlySql(table: string): string[] {
   return [
+    ...dropDeleteGuardSql(table),
     `DROP TRIGGER IF EXISTS ${table}_no_rewrite ON "${table}"`,
     `DROP FUNCTION IF EXISTS ${table}_immutable()`,
   ];

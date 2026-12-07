@@ -1,4 +1,5 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { createTestDataSource } from '@birtalanrobert/database';
 import type { DataSource } from 'typeorm';
 import { LinkService } from './link.service';
@@ -93,5 +94,28 @@ describe('LinkService', () => {
     // row survives. The table is otherwise unbounded.
     expect(removed).toBe(1);
     expect(await links.isRevoked(live.claims.jti)).toBe(true);
+  });
+});
+
+describe('LinkService, against the installed time source', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  it('records a revocation at the source’s time and sweeps by it when given no date', async () => {
+    const clock = fixedTime('2031-05-06T07:00:00Z');
+    useTimeSource(clock);
+
+    const { claims } = await links.issue({ subject: 'request:1', tenantId: TENANT, ttlMs: 60_000 });
+    await links.revoke(claims);
+
+    const row = await dataSource.getRepository(LinkRevocation).findOneByOrFail({ jti: claims.jti });
+    expect(row.revokedAt).toEqual(new Date('2031-05-06T07:00:00Z'));
+    expect(row.expiresAt).toEqual(new Date('2031-05-06T07:01:00Z'));
+
+    // Expired at its own moment, so a sweep at that moment does not take it yet.
+    clock.set('2031-05-06T07:01:00Z');
+    expect(await links.sweepExpired()).toBe(0);
+
+    clock.advance(1);
+    expect(await links.sweepExpired()).toBe(1);
   });
 });

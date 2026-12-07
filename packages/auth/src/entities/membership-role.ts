@@ -1,14 +1,7 @@
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  Index,
-  JoinColumn,
-  ManyToOne,
-  PrimaryColumn,
-} from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import type { Membership } from './membership';
 import type { Role } from './role';
+import { CreatedAt } from '@birtalanrobert/database';
 
 /**
  * Grants one role to one membership.
@@ -35,7 +28,7 @@ export abstract class BaseMembershipRole {
   @Column({ type: 'varchar', length: 128, nullable: true })
   grantedBy!: string | null;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreatedAt()
   grantedAt!: Date;
 
   // --- relations ---

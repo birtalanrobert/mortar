@@ -131,6 +131,15 @@ The difference matters at scale: a million reminders is a million timers under
 the second design, and one query under this one. It also survives a deadline
 moving, which a scheduled timer does not.
 
+**A clock that jumps forward does not skip work.** The scanner remembers where
+its last window ended; when the clock has moved past it — a test or local clock
+moved on, or a process that slept through several intervals — the next window
+starts there, so everything due in between fires once, late rather than never.
+Its duplicate claims are kept by Redis in real time, and the
+`scanner_last_success_timestamp_ms` gauge is real time too, because monitoring
+compares it with its own clock. Everything else reads `now()` from
+`@birtalanrobert/clock`.
+
 ## When Redis is down
 
 The queue's connection says the outage once, as the application's client does

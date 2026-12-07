@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { In, LessThanOrEqual } from 'typeorm';
 import type { DataSource } from 'typeorm';
+import { now as currentTime, nowMs } from '@birtalanrobert/clock';
 import { InjectDataSource, openSecret, sealSecret } from '@birtalanrobert/database';
 import { runInTenantTransaction } from '@birtalanrobert/tenancy';
 import { NotFoundError } from '@birtalanrobert/http';
@@ -145,7 +146,7 @@ export class CalendarsService {
           state: 'active' as const,
           failures: 0,
           lastError: null,
-          syncDueAt: new Date(),
+          syncDueAt: currentTime(),
         });
 
         return viewOf(await connections.save(row));
@@ -304,7 +305,7 @@ export class CalendarsService {
           { tenantId },
         );
 
-        if (!shouldPush(appointment, Date.now())) {
+        if (!shouldPush(appointment, nowMs())) {
           /* Cancelled, or outside the window: the copy goes rather than moves. */
           if (link) {
             await provider.remove({
@@ -365,7 +366,7 @@ export class CalendarsService {
    * event in Google has not told the customer anything, so the copy is what is
    * wrong.
    */
-  async pull(tenantId: string, connectionId: string, now = Date.now()): Promise<PulledBusy | null> {
+  async pull(tenantId: string, connectionId: string, now = nowMs()): Promise<PulledBusy | null> {
     const connection = await this.row(tenantId, connectionId);
 
     if (connection.state !== 'active' || !connection.pulls) return null;
@@ -421,7 +422,7 @@ export class CalendarsService {
           (scoped) =>
             scoped
               .getRepository(CalendarLink)
-              .update({ tenantId, id: link.id }, { externalId, driftedAt: new Date() }),
+              .update({ tenantId, id: link.id }, { externalId, driftedAt: currentTime() }),
           { tenantId },
         );
 
@@ -439,7 +440,7 @@ export class CalendarsService {
   }
 
   /** Connections that are due a pull, oldest first. */
-  async due(tenantId: string, now = new Date()): Promise<ConnectionView[]> {
+  async due(tenantId: string, now = currentTime()): Promise<ConnectionView[]> {
     return runInTenantTransaction(
       this.dataSource,
       async (scoped) => {
@@ -478,8 +479,8 @@ export class CalendarsService {
             {
               failures: 0,
               lastError: null,
-              lastSyncedAt: new Date(),
-              syncDueAt: new Date(Date.now() + 15 * 60_000),
+              lastSyncedAt: currentTime(),
+              syncDueAt: new Date(nowMs() + 15 * 60_000),
             },
           ),
         { tenantId },
@@ -505,7 +506,7 @@ export class CalendarsService {
                */
               syncDueAt: wasRevoked
                 ? null
-                : new Date(Date.now() + Math.min(60, 2 ** failures) * 60_000),
+                : new Date(nowMs() + Math.min(60, 2 ** failures) * 60_000),
             },
           ),
         { tenantId },
@@ -524,7 +525,7 @@ export class CalendarsService {
       connection.accessExpiresAt &&
       /* A minute of margin, because a token that expires mid-request is a
          failure that looks like a revocation. */
-      connection.accessExpiresAt.getTime() - 60_000 > Date.now();
+      connection.accessExpiresAt.getTime() - 60_000 > nowMs();
 
     if (stillGood) return openSecret(connection.accessToken!, this.key);
 

@@ -14,6 +14,7 @@ import {
   looksLikeRecoveryCode,
 } from '../recovery-codes';
 import { base32Decode, generateTotpSecret, matchTotpStep, otpauthUri } from '../totp';
+import { now as currentTime } from '@birtalanrobert/clock';
 
 export interface SecondFactorOptions {
   /**
@@ -153,7 +154,7 @@ export class SecondFactorService {
    * the secret — and its recovery codes made: answered with them, to be shown
    * once and never again.
    */
-  async confirm(userId: string, code: string, now = new Date()): Promise<string[]> {
+  async confirm(userId: string, code: string, now = currentTime()): Promise<string[]> {
     return this.checked(userId, now, async (row, em) => {
       if (row.confirmedAt) throw new SecondFactorEnrolledError();
       const step = this.stepOf(row, code, now);
@@ -180,7 +181,7 @@ export class SecondFactorService {
    * `SecondFactorInvalidError` for a wrong one, `SecondFactorLockedError`
    * while locked, and `SecondFactorNotEnrolledError` with none confirmed.
    */
-  async verify(userId: string, code: string, now = new Date()): Promise<SecondFactorCheck> {
+  async verify(userId: string, code: string, now = currentTime()): Promise<SecondFactorCheck> {
     return this.checked(userId, now, async (row, em) => {
       if (!row.confirmedAt) throw new SecondFactorNotEnrolledError();
 
@@ -212,7 +213,7 @@ export class SecondFactorService {
    * never a recovery code, since whoever asks must hold the phone. Answered
    * with the new codes, shown once.
    */
-  async renewRecoveryCodes(userId: string, code: string, now = new Date()): Promise<string[]> {
+  async renewRecoveryCodes(userId: string, code: string, now = currentTime()): Promise<string[]> {
     return this.checked(userId, now, async (row, em) => {
       if (!row.confirmedAt) throw new SecondFactorNotEnrolledError();
       const step = this.stepOf(row, code, now);

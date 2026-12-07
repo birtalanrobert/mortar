@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/jobs",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "BullMQ conventions, context propagation and the forward-window scanner",
   "license": "AGPL-3.0-only",
   "type": "commonjs",
@@ -33,9 +33,10 @@
     "access": "public"
   },
   "dependencies": {
+    "@birtalanrobert/clock": "workspace:^",
+    "@birtalanrobert/config": "workspace:^",
     "@birtalanrobert/context": "workspace:^",
     "@birtalanrobert/observability": "workspace:^",
-    "@birtalanrobert/config": "workspace:^",
     "@birtalanrobert/redis": "workspace:^"
   },
   "peerDependencies": {

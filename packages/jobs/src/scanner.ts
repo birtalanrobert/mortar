@@ -1,3 +1,4 @@
+import { monotonicMs, now as currentTime, realNowMs } from '@birtalanrobert/clock';
 import {
   createNoopLogger,
   createNoopMetrics,
@@ -21,7 +22,14 @@ export interface WindowScannerOptions<TItem> {
    * overlap rather than less.
    */
   windowMs: number;
-  /** Items whose moment falls within `[from, to)`, read fresh each scan. */
+  /**
+   * Items whose moment falls within `[from, to)`, read fresh each scan.
+   *
+   * `from` is normally now. After the clock has moved past the end of the last
+   * window — a forward jump of a test or local clock, or a process that slept
+   * through several intervals — it is where that window ended, so the items
+   * whose moment fell in between are found late rather than never.
+   */
   find: (from: Date, to: Date) => Promise<TItem[]>;
   /**
    * A stable key per item **and occurrence**.
@@ -83,6 +91,15 @@ export class WindowScanner<TItem> {
   private readonly scanDuration;
   private readonly items;
   private readonly lastSuccess;
+  /**
+   * Where the last successful window ended, in this process.
+   *
+   * In memory rather than shared: another replica's sweep after a jump starts
+   * from its own last window, and anything both replicas find is claimed once
+   * by `keyFor`, so the cost of a replica that remembers less is a repeat that
+   * is skipped, never a gap.
+   */
+  private lastWindowEnd?: number;
 
   constructor(
     private readonly options: WindowScannerOptions<TItem>,
@@ -117,8 +134,8 @@ export class WindowScanner<TItem> {
    * per replica — and returns an empty result rather than an error when
    * another replica already holds it, because that is the expected outcome.
    */
-  async scanOnce(now = new Date()): Promise<ScanResult> {
-    const startedAt = Date.now();
+  async scanOnce(now = currentTime()): Promise<ScanResult> {
+    const startedAt = monotonicMs();
     const empty: ScanResult = { found: 0, dispatched: 0, skipped: 0, failed: 0, durationMs: 0 };
 
     const result = await this.locks.withLock(
@@ -128,20 +145,36 @@ export class WindowScanner<TItem> {
       { ttlMs: Math.max(this.options.intervalMs * 3, 30_000) },
     );
 
-    if (!result) return { ...empty, durationMs: Date.now() - startedAt };
+    if (!result) return { ...empty, durationMs: monotonicMs() - startedAt };
     return result;
   }
 
   private async performScan(now: Date): Promise<ScanResult> {
-    const startedAt = Date.now();
+    const startedAt = monotonicMs();
     const to = new Date(now.getTime() + this.options.windowMs);
+    /*
+     * Windows overlap in ordinary running, so the last one ends after now and
+     * the next starts at now. If now has moved past it, nothing has looked at
+     * the stretch in between: start there, so every item due in it fires once.
+     */
+    const from =
+      this.lastWindowEnd !== undefined && this.lastWindowEnd < now.getTime()
+        ? new Date(this.lastWindowEnd)
+        : now;
 
     let items: TItem[];
     try {
-      items = await this.options.find(now, to);
+      items = await this.options.find(from, to);
     } catch (error) {
+      // The window is not marked as seen, so the next pass covers it again.
       this.logger.error('scanner query failed', error, { scanner: this.options.name });
-      return { found: 0, dispatched: 0, skipped: 0, failed: 0, durationMs: Date.now() - startedAt };
+      return {
+        found: 0,
+        dispatched: 0,
+        skipped: 0,
+        failed: 0,
+        durationMs: monotonicMs() - startedAt,
+      };
     }
 
     let dispatched = 0;
@@ -181,15 +214,17 @@ export class WindowScanner<TItem> {
       dispatched,
       skipped,
       failed,
-      durationMs: Date.now() - startedAt,
+      durationMs: monotonicMs() - startedAt,
     };
+    this.lastWindowEnd = to.getTime();
 
     const labels = { scanner: this.options.name };
     this.scanDuration.observe(result.durationMs, labels);
     this.items.increment(dispatched, { ...labels, outcome: 'dispatched' });
     this.items.increment(skipped, { ...labels, outcome: 'skipped' });
     this.items.increment(failed, { ...labels, outcome: 'failed' });
-    this.lastSuccess.set(Date.now(), labels);
+    // Real time: monitoring subtracts it from its own clock, which is not ours.
+    this.lastSuccess.set(realNowMs(), labels);
 
     this.logger.debug('scan complete', { scanner: this.options.name, ...result });
     return result;

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { now as currentTime } from '@birtalanrobert/clock';
 import { BadRequestError, NotFoundError, ValidationError } from '@birtalanrobert/http';
 import { resolveManager } from '@birtalanrobert/database';
 import type { DataSource, EntityManager } from 'typeorm';
@@ -262,7 +263,7 @@ export class FilesService {
         {
           state: 'infected',
           reason: verdict.threat,
-          scannedAt: new Date(),
+          scannedAt: currentTime(),
           size: head.size,
           contentType: detected?.contentType ?? null,
         },
@@ -297,7 +298,7 @@ export class FilesService {
         checksum,
         encrypted,
         keyId,
-        scannedAt: new Date(),
+        scannedAt: currentTime(),
         reason: null,
       },
     );
@@ -373,7 +374,7 @@ export class FilesService {
     if (file.deletedAt) return;
 
     await this.storage.delete(file.objectKey);
-    await repository.update({ id: file.id }, { deletedAt: new Date() });
+    await repository.update({ id: file.id }, { deletedAt: currentTime() });
   }
 
   /**
@@ -383,7 +384,7 @@ export class FilesService {
    * count in its own audit trail — a sweep that deletes client documents and
    * leaves no trace of having run is not one anybody should have to trust.
    */
-  async sweepExpired(now = new Date(), limit = 500, manager?: EntityManager): Promise<number> {
+  async sweepExpired(now = currentTime(), limit = 500, manager?: EntityManager): Promise<number> {
     const repository = this.manager(manager).getRepository(StoredFile);
 
     const due = await repository
@@ -396,7 +397,7 @@ export class FilesService {
 
     for (const file of due) {
       await this.storage.delete(file.objectKey);
-      await repository.update({ id: file.id }, { deletedAt: new Date() });
+      await repository.update({ id: file.id }, { deletedAt: currentTime() });
     }
 
     return due.length;

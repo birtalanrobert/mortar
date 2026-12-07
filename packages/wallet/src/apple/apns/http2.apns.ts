@@ -1,4 +1,5 @@
 import { connect, constants, type ClientHttp2Session } from 'node:http2';
+import { now as currentTime } from '@birtalanrobert/clock';
 import { signJwt } from '../../jwt';
 import type { ApnsPort, ApnsPush, ApnsResult } from './port';
 
@@ -29,7 +30,10 @@ export interface Http2ApnsOptions {
   teamId: string;
   /** `production` talks to api.push.apple.com; `sandbox` to the other one. */
   environment?: 'production' | 'sandbox';
-  /** Injected so a test can hold the clock still. */
+  /**
+   * Injected so a test can hold the clock still. Left out, it is the installed
+   * time source from `@birtalanrobert/clock`, which a test can also fix.
+   */
   now?: () => Date;
 }
 
@@ -110,7 +114,7 @@ export class Http2Apns implements ApnsPort {
   }
 
   private authenticationToken(): string {
-    const now = (this.options.now ?? (() => new Date()))();
+    const now = (this.options.now ?? currentTime)();
 
     if (this.token && now.getTime() - this.token.mintedAt < TOKEN_LIFETIME_MS) {
       return this.token.value;

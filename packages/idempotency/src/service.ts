@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { now as currentTime } from '@birtalanrobert/clock';
 import { getContext } from '@birtalanrobert/context';
 import { resolveManager, runInTransaction } from '@birtalanrobert/database';
 import { ConflictError, ValidationError } from '@birtalanrobert/http';
@@ -102,7 +103,7 @@ export class IdempotencyService {
   async begin(key: string, scope: string, payload: unknown): Promise<BeginResult> {
     const tenantId = getContext()?.tenantId ?? null;
     const print = fingerprint(payload);
-    const now = new Date();
+    const now = currentTime();
 
     // Independent: the claim must be visible to a concurrent duplicate the
     // moment it exists, so it cannot wait for the caller's transaction.
@@ -191,7 +192,7 @@ export class IdempotencyService {
     await manager.update(
       IdempotencyRecord,
       { id: record.id, status: 'in_progress' },
-      { status: 'completed', responseStatus, responseBody: null, completedAt: new Date() },
+      { status: 'completed', responseStatus, responseBody: null, completedAt: currentTime() },
     );
   }
 
@@ -215,7 +216,7 @@ export class IdempotencyService {
         status: 'completed',
         responseStatus,
         responseBody: serializeResponse(responseBody),
-        completedAt: new Date(),
+        completedAt: currentTime(),
       },
     );
   }
@@ -238,7 +239,7 @@ export class IdempotencyService {
   }
 
   /** Deletes expired keys. Safe to run on a schedule. */
-  async purgeExpired(now = new Date()): Promise<number> {
+  async purgeExpired(now = currentTime()): Promise<number> {
     const result = await this.dataSource
       .createQueryBuilder()
       .delete()

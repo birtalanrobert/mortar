@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/calendars",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Two-way calendar sync: our appointments pushed out, their busy time pulled in",
   "license": "AGPL-3.0-only",
   "main": "./dist/index.js",
@@ -46,6 +46,7 @@
     "access": "public"
   },
   "dependencies": {
+    "@birtalanrobert/clock": "workspace:^",
     "@birtalanrobert/database": "workspace:^",
     "@birtalanrobert/http": "workspace:^",
     "@birtalanrobert/observability": "workspace:^",

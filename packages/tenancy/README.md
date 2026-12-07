@@ -99,6 +99,19 @@ This package's own tests connect through a dedicated non-superuser role for
 exactly this reason — running them as the default superuser would prove
 nothing while appearing to pass.
 
+A role that **owns** the tables is a third case. `FORCE ROW LEVEL SECURITY`
+applies policies to the owner, but the owner may switch it off again with no
+privilege beyond owning the table. A product whose application role must not be
+able to undo its own isolation connects as a role that owns nothing, and asks
+the check to hold it to that:
+
+```ts
+await assertRlsEffective(dataSource, { refuseTableOwner: true });
+```
+
+Off by default, so a product whose application role creates its own tables is
+unaffected.
+
 ## The binding must be inside the transaction
 
 `SET LOCAL` is scoped to the current transaction _and_ to the connection
@@ -127,3 +140,16 @@ context exists.
 migrations are real. It is deliberately verbose, impossible to reach by
 accident, and requires a substantive reason so the audit trail can explain why
 the boundary was crossed.
+
+With a **platform connection** given to the repository, `unscoped()` runs
+there, as a role that may read across tenants, while every other method stays on
+the application connection the policies hold to one tenant. With an **auditor**
+given — `AuditService` from `@birtalanrobert/audit` fits as it is — the reason is
+recorded before the work runs, so a crossing that fails halfway is on record
+too:
+
+```ts
+import { TenantScopedRepository } from '@birtalanrobert/tenancy';
+
+const notes = new TenantScopedRepository(dataSource, Note, { platform, audit });
+```

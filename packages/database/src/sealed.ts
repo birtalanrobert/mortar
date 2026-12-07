@@ -45,10 +45,18 @@ export function sealingKey(secret: string): Buffer {
   return key;
 }
 
-/** Seals a value for storage. */
-export function sealSecret(plain: string, key: Buffer): string {
+/**
+ * Seals a value for storage.
+ *
+ * `context`, when given, is bound to the value without being stored in it: the
+ * value opens only when the same context is given again. A secret sealed for
+ * one tenant with its tenant as context cannot be opened as anybody else's,
+ * even under the same key.
+ */
+export function sealSecret(plain: string, key: Buffer, context?: string): string {
   const nonce = randomBytes(NONCE_BYTES);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  if (context !== undefined) cipher.setAAD(Buffer.from(context, 'utf8'));
 
   const sealed = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
 
@@ -68,7 +76,7 @@ export function sealSecret(plain: string, key: Buffer): string {
  * provider as an empty credential — which fails somewhere far away, with a
  * message about the provider rather than about us.
  */
-export function openSecret(sealed: string, key: Buffer): string {
+export function openSecret(sealed: string, key: Buffer, context?: string): string {
   const [version, nonce, tag, body] = sealed.split('.');
 
   if (version !== VERSION || !nonce || !tag || !body) {
@@ -77,6 +85,7 @@ export function openSecret(sealed: string, key: Buffer): string {
 
   const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(nonce, 'base64url'));
   decipher.setAuthTag(Buffer.from(tag, 'base64url'));
+  if (context !== undefined) decipher.setAAD(Buffer.from(context, 'utf8'));
 
   return Buffer.concat([
     decipher.update(Buffer.from(body, 'base64url')),

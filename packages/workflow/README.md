@@ -236,6 +236,23 @@ A column is one or the other, never both. A name the table does not have is
 refused when the trigger runs, naming the column, rather than leaving its real
 namesake guarded and every update blamed on the record.
 
+For a product that erases a subject through its retention sweep rather than by
+deleting it in place, `refuseDelete` makes the table refuse deletion as well,
+except by the sweep role:
+
+```ts
+for (const statement of appendOnlySql('ticket_transitions', {
+  refuseDelete: { sweepRole: 'app_sweep' },
+})) {
+  await runner.query(statement);
+}
+```
+
+Moves are stamped from `now()` in `@birtalanrobert/clock`. When the clock
+answers the same instant twice — always, under a fixed test clock — a move is
+stamped one millisecond after the subject's previous one, so the log keeps its
+order and `reverse` undoes the right move.
+
 ## Links that have to be short
 
 `signLink` below carries its claims inside the token, and pays for it in length:

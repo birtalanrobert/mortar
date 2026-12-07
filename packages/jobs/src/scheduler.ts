@@ -1,6 +1,7 @@
 import { createNoopLogger, type Logger } from '@birtalanrobert/observability';
 import type { RedisLocks } from '@birtalanrobert/redis';
 import { runInChildContext } from '@birtalanrobert/context';
+import { monotonicMs, nowMs } from '@birtalanrobert/clock';
 
 export interface ScheduledTask {
   /** Identifies the task in logs and in its lock. */
@@ -63,7 +64,7 @@ export class TaskScheduler {
     options: TaskSchedulerOptions = {},
   ) {
     this.logger = logger ?? createNoopLogger();
-    this.now = options.now ?? (() => Date.now());
+    this.now = options.now ?? nowMs;
   }
 
   register(task: ScheduledTask): this {
@@ -153,7 +154,7 @@ export class TaskScheduler {
   }
 
   private async execute(task: ScheduledTask): Promise<void> {
-    const startedAt = Date.now();
+    const startedAt = monotonicMs();
     // A child context so the task's logs carry a correlation id of their own,
     // rather than appearing as orphaned lines.
     await runInChildContext(
@@ -163,7 +164,7 @@ export class TaskScheduler {
           await task.run();
           this.logger.info('scheduled task completed', {
             task: task.name,
-            durationMs: Date.now() - startedAt,
+            durationMs: monotonicMs() - startedAt,
           });
         } catch (error) {
           // Swallowed after logging: a throw here would escape an interval
@@ -171,7 +172,7 @@ export class TaskScheduler {
           // failed nightly report.
           this.logger.error('scheduled task failed', error, {
             task: task.name,
-            durationMs: Date.now() - startedAt,
+            durationMs: monotonicMs() - startedAt,
           });
         }
       },

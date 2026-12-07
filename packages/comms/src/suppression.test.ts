@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { isStopRequest, suppressionExpiry, REFUSAL_HOLDS_FOR_DAYS } from './suppression';
 
 describe('when a suppression stops applying', () => {
@@ -19,6 +20,23 @@ describe('when a suppression stops applying', () => {
      * quietly resuming after ninety days is the complaint that follows.
      */
     expect(suppressionExpiry('unsubscribed')).toBeNull();
+  });
+
+  describe('by the installed clock', () => {
+    afterEach(() => useTimeSource(systemTime));
+
+    it('counts the hold from the installed time, not the machine’s', () => {
+      /*
+       * `CommsService.recordRefusal` asks for the expiry without saying when it
+       * is, so a product that fixes or moves its clock has to see the hold start
+       * at its own "now" — otherwise a refusal recorded in a test set in 2031
+       * would have lapsed before it was written.
+       */
+      const at = new Date('2031-06-02T10:00:00Z');
+      useTimeSource(fixedTime(at));
+
+      expect(suppressionExpiry('refused')).toEqual(suppressionExpiry('refused', at));
+    });
   });
 });
 

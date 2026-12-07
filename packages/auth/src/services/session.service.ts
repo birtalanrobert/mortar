@@ -5,6 +5,7 @@ import type { BaseSession } from '../entities/session';
 import { resolveRegistry, type AuthEntityRegistry } from '../registry';
 import { SessionExpiredError } from '../errors';
 import { hashToken, issueToken } from '../tokens';
+import { now as currentTime } from '@birtalanrobert/clock';
 
 export interface SessionOptions {
   /** Override when the project registers its own entity subclasses. */
@@ -59,7 +60,7 @@ export class SessionService {
   ): Promise<CreatedSession> {
     const context = getContext();
     const { token, hash } = issueToken();
-    const now = new Date();
+    const now = currentTime();
 
     const session = this.manager(manager).create(this.entities.session, {
       userId,
@@ -89,7 +90,7 @@ export class SessionService {
     const session = await em.findOne(this.entities.session, {
       where: { tokenHash: hashToken(token) },
     });
-    const now = new Date();
+    const now = currentTime();
 
     if (
       !session ||
@@ -123,7 +124,7 @@ export class SessionService {
     const em = this.manager(manager);
     const { token, hash } = issueToken();
     session.tokenHash = hash;
-    session.lastSeenAt = new Date();
+    session.lastSeenAt = currentTime();
     return { token, session: await em.save(this.entities.session, session) };
   }
 
@@ -140,7 +141,7 @@ export class SessionService {
     await this.manager(manager).update(
       this.entities.session,
       { id: sessionId, revokedAt: IsNull() },
-      { revokedAt: new Date(), revokedReason: reason },
+      { revokedAt: currentTime(), revokedReason: reason },
     );
   }
 
@@ -160,7 +161,7 @@ export class SessionService {
     const qb = this.manager(manager)
       .createQueryBuilder()
       .update(this.entities.session)
-      .set({ revokedAt: new Date(), revokedReason: reason })
+      .set({ revokedAt: currentTime(), revokedReason: reason })
       .where('user_id = :userId', { userId })
       .andWhere('revoked_at IS NULL');
 
@@ -183,7 +184,7 @@ export class SessionService {
     const result = await this.manager(manager)
       .createQueryBuilder()
       .update(this.entities.session)
-      .set({ revokedAt: new Date(), revokedReason: reason })
+      .set({ revokedAt: currentTime(), revokedReason: reason })
       .where('revoked_at IS NULL')
       .execute();
     return result.affected ?? 0;
@@ -202,7 +203,7 @@ export class SessionService {
    * it ended stay readable as a sign-in's history — so a session is held no
    * longer than its absolute lifetime either way. Safe to run on a schedule.
    */
-  async purgeExpired(now = new Date(), manager?: EntityManager): Promise<number> {
+  async purgeExpired(now = currentTime(), manager?: EntityManager): Promise<number> {
     const result = await this.manager(manager).delete(this.entities.session, {
       expiresAt: LessThan(now),
     });

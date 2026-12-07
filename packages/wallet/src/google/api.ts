@@ -1,3 +1,4 @@
+import { now as currentTime } from '@birtalanrobert/clock';
 import { signJwt } from '../jwt';
 import type { GoogleWalletPort, GoogleWriteResult } from './port';
 
@@ -24,7 +25,10 @@ export interface GoogleWalletApiOptions {
   serviceAccountEmail: string;
   /** The service account's private key, PEM. */
   privateKey: string;
-  /** Injected so a test can hold the clock still. */
+  /**
+   * Injected so a test can hold the clock still. Left out, it is the installed
+   * time source from `@birtalanrobert/clock`, which a test can also fix.
+   */
   now?: () => Date;
   /** Injected so a test can answer without a network. */
   fetch?: typeof fetch;
@@ -83,7 +87,7 @@ export class GoogleWalletApi implements GoogleWalletPort {
   }
 
   private async accessToken(): Promise<string> {
-    const now = (this.options.now ?? (() => new Date()))();
+    const now = (this.options.now ?? currentTime)();
 
     if (this.token && now.getTime() - this.token.obtainedAt < TOKEN_LIFETIME_MS) {
       return this.token.value;

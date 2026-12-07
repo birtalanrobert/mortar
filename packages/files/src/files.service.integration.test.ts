@@ -1,4 +1,5 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { createTestDataSource } from '@birtalanrobert/database';
 import type { DataSource } from 'typeorm';
 import { EnvelopeCrypto, LocalMasterKey, generateMasterKey } from './crypto/envelope';
@@ -406,6 +407,34 @@ describe('sweeps', () => {
     await files.confirmUpload(TENANT, file.id);
 
     expect(await files.sweepAbandoned(new Date(Date.now() + 1000))).toBe(0);
+  });
+
+  describe('by the installed clock', () => {
+    afterEach(() => useTimeSource(systemTime));
+
+    it('deletes a file at the moment its retention runs out and not a millisecond before', async () => {
+      const time = fixedTime('2031-03-01T09:00:00Z');
+      useTimeSource(time);
+      const files = service();
+      const { file } = await files.beginUpload({
+        tenantId: TENANT,
+        scope: 'request/a',
+        filename: 'retained.pdf',
+        retainUntil: new Date('2031-04-01T00:00:00Z'),
+      });
+      await browserUploads(file.objectKey, PDF);
+
+      time.set('2031-03-31T23:59:59.999Z');
+      expect(await files.sweepExpired()).toBe(0);
+
+      time.set('2031-04-01T00:00:00Z');
+      expect(await files.sweepExpired()).toBe(1);
+
+      const erased = await dataSource.getRepository(StoredFile).findOneOrFail({
+        where: { id: file.id },
+      });
+      expect(erased.deletedAt?.toISOString()).toBe('2031-04-01T00:00:00.000Z');
+    });
   });
 });
 

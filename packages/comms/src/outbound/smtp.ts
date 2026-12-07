@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import { createTransport, type SMTPSentMessageInfo, type Transporter } from 'nodemailer';
 import { emailHeaders } from './email-headers';
 import {
@@ -177,7 +178,7 @@ export class SmtpMessagePort implements MessagePort {
       throw new Error(`SMTP rejected ${accepted.rejected.length} recipient(s).`);
     }
 
-    return { providerMessageId: accepted.messageId, acceptedAt: new Date() };
+    return { providerMessageId: accepted.messageId, acceptedAt: now() };
   }
 
   /**

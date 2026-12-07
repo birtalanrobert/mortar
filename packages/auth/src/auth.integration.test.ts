@@ -1,8 +1,9 @@
+import { fixedTime, systemTime, useTimeSource, type FixedTime } from '@birtalanrobert/clock';
 import { runInContext } from '@birtalanrobert/context';
 import { ConflictError, ValidationError } from '@birtalanrobert/http';
 import { createTestDataSource, runInTransaction } from '@birtalanrobert/database';
 import type { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AuthToken } from './entities/auth-token';
 import { MembershipRole } from './entities/membership-role';
 import { Membership } from './entities/membership';
@@ -644,5 +645,82 @@ describe('transaction participation', () => {
     ).rejects.toThrow('signup failed later');
 
     expect(await dataSource.getRepository(User).count()).toBe(0);
+  });
+});
+
+/**
+ * Every moment here comes from the installed time source.
+ *
+ * Fixed at a time the database's own clock cannot be showing, so a value that
+ * came from PostgreSQL rather than the process would fail these at once.
+ */
+describe('with the time fixed', () => {
+  const start = Date.parse('2031-02-03T04:05:06.000Z');
+  let time: FixedTime;
+  let userId: string;
+
+  beforeEach(async () => {
+    time = fixedTime(start);
+    useTimeSource(time);
+    userId = (await users.create({ email: 'ana@example.com', password: 'pw-123456' })).id;
+  });
+
+  afterEach(() => {
+    useTimeSource(systemTime);
+  });
+
+  it('expires a session at its moment, and not a millisecond before', async () => {
+    const { token } = await sessions.create(userId, { ttlMs: 60 * 60 * 1000 });
+
+    time.set(start + 60 * 60 * 1000 - 1);
+    expect((await sessions.validate(token)).userId).toBe(userId);
+
+    time.set(start + 60 * 60 * 1000);
+    await expect(sessions.validate(token)).rejects.toThrow(SessionExpiredError);
+  });
+
+  it('ends an idle session after exactly its idle time', async () => {
+    // A touch interval longer than the idle time, so validating does not move
+    // the idle clock and both checks measure from when the session was made.
+    const brief = new SessionService(dataSource, {
+      idleTtlMs: 15 * 60 * 1000,
+      touchIntervalMs: 60 * 60 * 1000,
+    });
+    const { token } = await brief.create(userId);
+
+    time.set(start + 15 * 60 * 1000);
+    expect((await brief.validate(token)).userId).toBe(userId);
+
+    time.set(start + 15 * 60 * 1000 + 1);
+    await expect(brief.validate(token)).rejects.toThrow(SessionExpiredError);
+  });
+
+  it('lets a token lapse at its moment, and not a millisecond before', async () => {
+    const early = await tokens.issue({
+      type: 'password_reset',
+      email: 'ana@example.com',
+      ttlMs: 30 * 60 * 1000,
+    });
+    const late = await tokens.issue({
+      type: 'magic_link',
+      email: 'ana@example.com',
+      ttlMs: 30 * 60 * 1000,
+    });
+
+    time.set(start + 30 * 60 * 1000 - 1);
+    expect((await tokens.consume(early.token, 'password_reset')).email).toBe('ana@example.com');
+
+    time.set(start + 30 * 60 * 1000);
+    await expect(tokens.consume(late.token, 'magic_link')).rejects.toThrow(InvalidTokenError);
+  });
+
+  it('dates what it writes from the time source, not from the database', async () => {
+    const { session } = await sessions.create(userId);
+    const stored = await dataSource.getRepository(Session).findOneByOrFail({ id: session.id });
+    const user = await dataSource.getRepository(User).findOneByOrFail({ id: userId });
+
+    expect(stored.createdAt.toISOString()).toBe('2031-02-03T04:05:06.000Z');
+    expect(stored.lastSeenAt.toISOString()).toBe('2031-02-03T04:05:06.000Z');
+    expect(user.createdAt.toISOString()).toBe('2031-02-03T04:05:06.000Z');
   });
 });

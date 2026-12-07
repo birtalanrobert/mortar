@@ -1,3 +1,4 @@
+import { CreatedAt } from '@birtalanrobert/database';
 import { Column, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
 /**
@@ -48,6 +49,6 @@ export class LinkRevocation {
   @Column({ type: 'timestamptz' })
   expiresAt!: Date;
 
-  @Column({ type: 'timestamptz', default: () => 'now()' })
+  @CreatedAt()
   revokedAt!: Date;
 }

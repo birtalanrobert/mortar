@@ -1,3 +1,4 @@
+import { CreatedAt } from '@birtalanrobert/database';
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
@@ -83,6 +84,11 @@ export class AuditLogEntry {
   @Column({ type: 'varchar', length: 512, nullable: true })
   userAgent!: string | null;
 
-  @Column({ type: 'timestamptz', default: () => 'now()' })
+  /**
+   * When it happened: the moment it was recorded, from the process's time
+   * source, unless the caller says otherwise — an import that preserves when
+   * something originally happened keeps its own time.
+   */
+  @CreatedAt()
   occurredAt!: Date;
 }

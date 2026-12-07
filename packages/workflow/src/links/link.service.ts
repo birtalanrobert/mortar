@@ -1,4 +1,5 @@
 import { LessThan, type DataSource, type EntityManager } from 'typeorm';
+import { now, nowMs } from '@birtalanrobert/clock';
 import { resolveManager } from '@birtalanrobert/database';
 import { LinkRevocation } from './revocation.entity';
 import { signLink, verifyLink, type LinkClaims, type LinkResult } from './token';
@@ -62,7 +63,7 @@ export class LinkService {
         subject: options.subject,
         tenantId: options.tenantId,
         party: options.party,
-        expiresAt: Math.floor((Date.now() + ttl) / 1000),
+        expiresAt: Math.floor((nowMs() + ttl) / 1000),
       },
       this.secret,
     );
@@ -129,7 +130,7 @@ export class LinkService {
    * a revocation row survives. Run on a schedule; the table is otherwise
    * unbounded.
    */
-  async sweepExpired(before = new Date(), manager?: EntityManager): Promise<number> {
+  async sweepExpired(before = now(), manager?: EntityManager): Promise<number> {
     const result = await this.manager(manager)
       .getRepository(LinkRevocation)
       .delete({ expiresAt: LessThan(before) });

@@ -1,15 +1,8 @@
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  Index,
-  OneToMany,
-  PrimaryGeneratedColumn,
-  UpdateDateColumn,
-} from 'typeorm';
+import { Column, Entity, Index, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import type { AuthToken } from './auth-token';
 import type { Membership } from './membership';
 import type { Session } from './session';
+import { CreatedAt, UpdatedAt } from '@birtalanrobert/database';
 
 export type UserStatus = 'active' | 'suspended' | 'deactivated';
 
@@ -61,10 +54,10 @@ export abstract class BaseUser {
   @Column({ type: 'timestamptz', nullable: true })
   lastLoginAt!: Date | null;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreatedAt()
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: 'timestamptz' })
+  @UpdatedAt()
   updatedAt!: Date;
 
   // --- relations ---

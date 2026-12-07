@@ -1,4 +1,5 @@
-import { Column, CreateDateColumn, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { CreatedAt, UpdatedAt } from '@birtalanrobert/database';
 
 /**
  * An account's second factor: the secret its authenticator app holds, sealed,
@@ -36,10 +37,10 @@ export abstract class BaseSecondFactor {
   @Column({ type: 'timestamptz', nullable: true })
   lockedUntil!: Date | null;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreatedAt()
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: 'timestamptz' })
+  @UpdatedAt()
   updatedAt!: Date;
 }
 

@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import twilio, { type Twilio } from 'twilio';
 import type { MessagePort, OutboundMessage, SendResult } from './port';
 
@@ -119,7 +120,7 @@ export class TwilioMessagePort implements MessagePort {
     return {
       providerMessageId: sent.sid,
       segments: Number.isFinite(segments) && segments > 0 ? segments : 1,
-      acceptedAt: new Date(),
+      acceptedAt: now(),
     };
   }
 }

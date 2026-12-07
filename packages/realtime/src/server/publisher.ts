@@ -1,3 +1,4 @@
+import { nowMs } from '@birtalanrobert/clock';
 import type { BacklogPort } from './backlog';
 import type { RealtimeEvent } from '../wire';
 
@@ -23,6 +24,10 @@ export interface PublisherOptions {
    * answer, and it is a port so it can be tested without one.
    */
   readonly broadcast?: (event: RealtimeEvent) => Promise<void> | void;
+  /**
+   * When an event was published, in milliseconds since the epoch. Left out, it
+   * is the installed time source from `@birtalanrobert/clock`.
+   */
   readonly now?: () => number;
 }
 
@@ -53,7 +58,7 @@ export class RealtimePublisher {
     const event = (await this.options.backlog.append(publication.channel, {
       type: publication.type,
       data: publication.data,
-      at: this.options.now?.() ?? Date.now(),
+      at: this.options.now?.() ?? nowMs(),
     })) as RealtimeEvent<T>;
 
     // Local sockets first, then the other processes: the fastest path is the

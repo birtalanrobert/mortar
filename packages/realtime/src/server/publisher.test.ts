@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
+import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryBacklog, type BacklogPort } from './backlog';
 import { RealtimePublisher } from './publisher';
 import { resume } from './resume';
@@ -241,5 +242,18 @@ describe('answering a client that says where it stands', () => {
     // reloads on every reconnection, or one that never does.
     expect(answer.events.map((event) => event.seq)).toEqual([4, 5, 6]);
     expect(answer.gap).toBeNull();
+  });
+});
+
+describe('publishing, against the installed time source', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  it('stamps an event with the installed time when no clock is given', async () => {
+    useTimeSource(fixedTime('2031-08-09T12:00:00Z'));
+    const publisher = new RealtimePublisher({ backlog: new MemoryBacklog() });
+
+    const published = await publisher.publish({ channel: 'station:grill', type: 'a', data: {} });
+
+    expect(published.at).toBe(Date.parse('2031-08-09T12:00:00Z'));
   });
 });

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import {
   contextSnapshot,
+  createContext,
+  elapsedMs,
   getActor,
   getAttribute,
   getContext,
@@ -157,6 +160,40 @@ describe('contextSnapshot', () => {
         actorId: 'u1',
         impersonatedBy: 'operator-7',
       });
+    });
+  });
+});
+
+describe('how long the work has taken', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  it('is undefined outside a run', () => {
+    expect(elapsedMs()).toBeUndefined();
+  });
+
+  it('records when the work started on the installed clock, as milliseconds since the epoch', () => {
+    // `startedAt` keeps its meaning; only durations are measured monotonically.
+    useTimeSource(fixedTime('2031-07-01T00:00:00Z'));
+
+    expect(createContext().startedAt).toBe(Date.parse('2031-07-01T00:00:00Z'));
+  });
+
+  it('is measured monotonically, whatever the installed clock says', async () => {
+    /*
+     * A duration is not a time of day. With the time fixed, a duration read
+     * from the installed source would always be zero; with it moved forward by
+     * an hour mid-request, the request would appear to have taken an hour.
+     */
+    const time = fixedTime('2031-07-01T00:00:00Z');
+    useTimeSource(time);
+
+    await runInContext({}, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      time.advance(3_600_000);
+
+      const elapsed = elapsedMs()!;
+      expect(elapsed).toBeGreaterThan(0);
+      expect(elapsed).toBeLessThan(60_000);
     });
   });
 });

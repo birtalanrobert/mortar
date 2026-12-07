@@ -1,3 +1,4 @@
+import { nowMs } from '@birtalanrobert/clock';
 import { Client } from '@microsoft/microsoft-graph-client';
 import type { CalendarEvent } from '../sync';
 import { CalendarRevoked, type CalendarProvider, type CalendarTokens } from './port';
@@ -241,7 +242,7 @@ export class MicrosoftCalendar implements CalendarProvider {
     return {
       accessToken: tokens.access_token,
       ...(tokens.refresh_token ? { refreshToken: tokens.refresh_token } : {}),
-      expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000,
+      expiresAt: nowMs() + (tokens.expires_in ?? 3600) * 1000,
       ...(addressIn(tokens.id_token) ? { account: addressIn(tokens.id_token)! } : {}),
     };
   }

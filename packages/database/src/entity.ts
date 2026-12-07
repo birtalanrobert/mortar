@@ -1,9 +1,5 @@
-import {
-  CreateDateColumn,
-  PrimaryGeneratedColumn,
-  UpdateDateColumn,
-  type ColumnOptions,
-} from 'typeorm';
+import { PrimaryGeneratedColumn, type ColumnOptions } from 'typeorm';
+import { CreatedAt, UpdatedAt } from './timestamps';
 
 /**
  * Column conventions shared by mortar's own tables, and available to projects
@@ -40,9 +36,9 @@ export abstract class BaseEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreatedAt()
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: 'timestamptz' })
+  @UpdatedAt()
   updatedAt!: Date;
 }

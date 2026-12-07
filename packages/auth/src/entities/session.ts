@@ -1,13 +1,6 @@
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  Index,
-  JoinColumn,
-  ManyToOne,
-  PrimaryGeneratedColumn,
-} from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import type { User } from './user';
+import { CreatedAt } from '@birtalanrobert/database';
 
 /**
  * A logged-in session.
@@ -57,7 +50,7 @@ export abstract class BaseSession {
   @Column({ type: 'varchar', length: 64, nullable: true })
   revokedReason!: string | null;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreatedAt()
   createdAt!: Date;
 
   // --- relations ---

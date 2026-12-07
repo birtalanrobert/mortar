@@ -1,13 +1,6 @@
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  Index,
-  JoinColumn,
-  ManyToOne,
-  PrimaryGeneratedColumn,
-} from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import type { User } from './user';
+import { CreatedAt } from '@birtalanrobert/database';
 
 export type AuthTokenType =
   'email_verification' | 'email_change' | 'password_reset' | 'invitation' | 'magic_link';
@@ -61,7 +54,7 @@ export abstract class BaseAuthToken {
   @Column({ type: 'varchar', length: 128, nullable: true })
   createdBy!: string | null;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreatedAt()
   createdAt!: Date;
 
   // --- relations ---

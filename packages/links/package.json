@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/links",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Signed, expiring links: how somebody reaches a page without an account",
   "license": "AGPL-3.0-only",
   "type": "commonjs",
@@ -35,5 +35,8 @@
     "type": "git",
     "url": "git+https://github.com/birtalanrobert/mortar.git",
     "directory": "packages/links"
+  },
+  "dependencies": {
+    "@birtalanrobert/clock": "workspace:^"
   }
 }

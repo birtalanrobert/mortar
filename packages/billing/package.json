@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/billing",
-  "version": "7.3.0",
+  "version": "7.4.0",
   "description": "Our own revenue: plans, subscriptions, seat and usage metering, invoicing and the plan-feature gate",
   "license": "AGPL-3.0-only",
   "main": "./dist/index.js",
@@ -41,6 +41,7 @@
     "access": "public"
   },
   "dependencies": {
+    "@birtalanrobert/clock": "workspace:^",
     "@birtalanrobert/database": "workspace:^",
     "@birtalanrobert/http": "workspace:^",
     "@birtalanrobert/tenancy": "workspace:^",

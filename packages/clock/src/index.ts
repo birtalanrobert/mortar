@@ -1,4 +1,10 @@
 /**
+ * The current time from one source, and wall-clock and interval arithmetic
+ * across time zones, without a dependency.
+ *
+ * `now()` is where every package reads the time; `useTimeSource` (or
+ * `TimeModule` from `./nestjs`) decides what it answers. See `time.ts`.
+ *
  * Wall-clock and interval arithmetic, across time zones, without a dependency.
  *
  * **A date is not an instant, and a duration is not a difference of wall
@@ -54,3 +60,20 @@ export {
   type ResolvedInstant,
   type ZoneResolution,
 } from './zone';
+
+export {
+  OffsetTimeInProductionError,
+  currentTimeSource,
+  fixedTime,
+  monotonicMs,
+  now,
+  nowMs,
+  nowSeconds,
+  offsetTime,
+  realNowMs,
+  systemTime,
+  useTimeSource,
+  type FixedTime,
+  type OffsetTimeOptions,
+  type TimeSource,
+} from './time';

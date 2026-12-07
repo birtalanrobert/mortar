@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import { NotFoundError } from '@birtalanrobert/http';
 import { resolveManager, runInTransaction } from '@birtalanrobert/database';
 import type { DataSource, EntityManager } from 'typeorm';
@@ -366,12 +367,20 @@ export class GameEconomyService {
     });
   }
 
-  /** The holder's balance row for the currency, made if missing and locked until the transaction ends. */
+  /**
+   * The holder's balance row for the currency, made if missing and locked
+   * until the transaction ends.
+   *
+   * A row made here is dated from the process's clock rather than left to the
+   * column's `DEFAULT now()`, which is the database's — not the one a test
+   * fixes or a local environment moves forward.
+   */
   private async lock(manager: EntityManager, holderId: string, currency: string): Promise<number> {
     await manager.query(
-      `INSERT INTO "mortar_economy_balances" ("holder_id", "currency") VALUES ($1, $2)
+      `INSERT INTO "mortar_economy_balances" ("holder_id", "currency", "updated_at")
+       VALUES ($1, $2, $3)
        ON CONFLICT DO NOTHING`,
-      [holderId, currency],
+      [holderId, currency, now()],
     );
     const [row] = (await manager.query(
       `SELECT "balance" FROM "mortar_economy_balances"
@@ -419,7 +428,7 @@ export class GameEconomyService {
       `INSERT INTO "mortar_economy_entries"
          ("holder_id", "currency", "kind", "amount", "balance_after", "reason", "reference",
           "idempotency_key", "refund_of", "metadata", "occurred_at")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11, now()))
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING ${ENTRY_COLUMNS}`,
       [
         holderId,
@@ -432,7 +441,9 @@ export class GameEconomyService {
         request.idempotencyKey,
         refundOf,
         request.metadata ?? null,
-        request.occurredAt ?? null,
+        // When the game says it happened, or now on the process's clock — never
+        // the database's, which a test cannot fix.
+        request.occurredAt ?? now(),
       ],
     )) as EntryRow[];
     return entryViewOf(row!);
@@ -462,9 +473,9 @@ export class GameEconomyService {
     balance: number,
   ): Promise<void> {
     await manager.query(
-      `UPDATE "mortar_economy_balances" SET "balance" = $3, "updated_at" = now()
+      `UPDATE "mortar_economy_balances" SET "balance" = $3, "updated_at" = $4
         WHERE "holder_id" = $1 AND "currency" = $2`,
-      [holderId, currency, balance],
+      [holderId, currency, balance, now()],
     );
   }
 

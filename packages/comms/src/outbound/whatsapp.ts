@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import twilio, { type Twilio } from 'twilio';
 import type { MessagePort, OutboundMessage, SendResult } from './port';
 
@@ -151,7 +152,7 @@ export class WhatsAppMessagePort implements MessagePort {
        * a reminder sent hours from anything else is almost never.
        */
       segments: 1,
-      acceptedAt: new Date(),
+      acceptedAt: now(),
     };
   }
 }

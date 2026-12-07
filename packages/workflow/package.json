@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/workflow",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Lifecycle state machines, due dates and signed public links",
   "license": "AGPL-3.0-only",
   "repository": {
@@ -41,9 +41,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@birtalanrobert/clock": "workspace:^",
     "@birtalanrobert/context": "workspace:^",
-    "@birtalanrobert/http": "workspace:^",
-    "@birtalanrobert/database": "workspace:^"
+    "@birtalanrobert/database": "workspace:^",
+    "@birtalanrobert/http": "workspace:^"
   },
   "peerDependencies": {
     "@nestjs/common": "^11.0.0",

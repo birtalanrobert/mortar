@@ -1,3 +1,4 @@
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RealtimeClient, type SocketLike } from './client';
 import { CLOSE_SUPERSEDED } from './close-codes';
@@ -66,6 +67,7 @@ describe('a client that can prove what it has seen', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    useTimeSource(systemTime);
   });
 
   const client = () =>
@@ -222,6 +224,31 @@ describe('a client that can prove what it has seen', () => {
     expect(socket.frames().at(-1)).toMatchObject({ kind: 'ping' });
 
     vi.advanceTimersByTime(40_000);
+    expect(socket.closed).toBe(true);
+
+    one.stop();
+  });
+
+  /**
+   * With no `now` given, silence is measured on the monotonic clock. A fixed
+   * time source never moves, and a heartbeat that read it would believe a dead
+   * connection for ever — the display that looks like a quiet kitchen.
+   */
+  it('still closes a silent socket when the installed time stands still', () => {
+    useTimeSource(fixedTime('2031-01-01T00:00:00Z'));
+    const one = new RealtimeClient({
+      url: 'wss://example.test/realtime',
+      channels: ['station:grill'],
+      onEvent: () => undefined,
+      socketFactory: () => socket,
+    });
+    one.start();
+    socket.open();
+
+    vi.advanceTimersByTime(30_000);
+    expect(socket.closed).toBe(false);
+
+    vi.advanceTimersByTime(15_000);
     expect(socket.closed).toBe(true);
 
     one.stop();

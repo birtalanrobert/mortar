@@ -1,8 +1,18 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
+import { monotonicMs, nowMs } from '@birtalanrobert/clock';
 import type { Actor, ContextSource, RequestContext } from './types';
 
 const storage = new AsyncLocalStorage<RequestContext>();
+
+/**
+ * A monotonic reading taken when each context was created, for `elapsedMs`.
+ *
+ * Kept beside the context rather than in it, so `startedAt` keeps meaning what
+ * it always has — milliseconds since the epoch — while durations are measured
+ * on a clock no test fixes and no local environment moves.
+ */
+const monotonicStarts = new WeakMap<RequestContext, number>();
 
 export interface CreateContextOptions {
   requestId?: string;
@@ -18,7 +28,7 @@ export interface CreateContextOptions {
 /** Builds a context without entering it. Rarely needed directly. */
 export function createContext(options: CreateContextOptions = {}): RequestContext {
   const requestId = options.requestId ?? randomUUID();
-  return {
+  const context: RequestContext = {
     requestId,
     correlationId: options.correlationId ?? requestId,
     tenantId: options.tenantId,
@@ -27,9 +37,11 @@ export function createContext(options: CreateContextOptions = {}): RequestContex
     ip: options.ip,
     userAgent: options.userAgent,
     source: options.source ?? 'internal',
-    startedAt: Date.now(),
+    startedAt: nowMs(),
     attributes: new Map<string, unknown>(),
   };
+  monotonicStarts.set(context, monotonicMs());
+  return context;
 }
 
 /**
@@ -111,10 +123,22 @@ export function getLocale(): string | undefined {
   return storage.getStore()?.locale;
 }
 
-/** Milliseconds since the current unit of work started. */
+/**
+ * Milliseconds since the current unit of work started.
+ *
+ * Measured on the monotonic clock at both ends, not from the installed time
+ * source: a test that fixes the time would otherwise see every request take no
+ * time at all, and a local environment moving its clock forward would see one
+ * take a week.
+ */
 export function elapsedMs(): number | undefined {
   const context = storage.getStore();
-  return context ? Date.now() - context.startedAt : undefined;
+  if (!context) return undefined;
+
+  // A context built by hand rather than by `createContext` has no monotonic
+  // start; its own `startedAt` is the best there is.
+  const start = monotonicStarts.get(context);
+  return start === undefined ? nowMs() - context.startedAt : monotonicMs() - start;
 }
 
 /**

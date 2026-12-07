@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { permits, signLink, verifyLink, type LinkClaims } from './token';
 
 const SECRET = 'a'.repeat(32);
@@ -129,6 +130,30 @@ describe('verifyLink', () => {
       await verifyLink(token, SECRET, { isRevoked, now: () => 2000 });
       expect(isRevoked).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('against the installed time source', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  /**
+   * With no `now` option, both minting and checking read `@birtalanrobert/clock`,
+   * so a product that fixes its time in a test sees a link lapse at exactly the
+   * second it says it does.
+   */
+  it('stamps the issued-at from it and expires a link at its moment, not a second before', async () => {
+    const clock = fixedTime('2031-05-06T07:00:00Z');
+    useTimeSource(clock);
+    const issued = Date.parse('2031-05-06T07:00:00Z') / 1000;
+
+    const { token, claims: signed } = await signLink(claims({ expiresAt: issued + 3600 }), SECRET);
+    expect(signed.issuedAt).toBe(issued);
+
+    clock.advance(3600 * 1000 - 1);
+    expect((await verifyLink(token, SECRET)).ok).toBe(true);
+
+    clock.advance(1);
+    expect(await verifyLink(token, SECRET)).toEqual({ ok: false, reason: 'expired' });
   });
 });
 

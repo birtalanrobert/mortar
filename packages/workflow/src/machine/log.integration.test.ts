@@ -1,4 +1,5 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { createTestDataSource } from '@birtalanrobert/database';
 import { Entity, Index, type DataSource } from 'typeorm';
 import { defineMachine } from './machine';
@@ -378,6 +379,59 @@ describe('reversing a move', () => {
     const entered = await log.enteredCurrentStateAt(dataSource.manager, TICKET, TENANT);
 
     expect(entered).toBeInstanceOf(Date);
+  });
+});
+
+describe('the transition log, against the installed time source', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  /*
+   * In one transaction, under a clock that answers the same instant to every
+   * move: the rows still read back in one order, at the source's time rather
+   * than PostgreSQL's, and the reversal undoes the move that was made last.
+   */
+  it('keeps one order and reverses the last move when every move asks for the same instant', async () => {
+    useTimeSource(fixedTime('2031-02-03T09:00:00Z'));
+
+    await dataSource.transaction(async (manager) => {
+      await log.record(manager, {
+        subjectId: TICKET,
+        tenantId: TENANT,
+        from: null,
+        trigger: 'diagnose',
+        actor: 'ana',
+        actorType: 'staff',
+      });
+      await log.record(manager, {
+        subjectId: TICKET,
+        tenantId: TENANT,
+        from: 'received',
+        trigger: 'diagnose',
+        actor: 'ana',
+        actorType: 'staff',
+      });
+      await log.record(manager, {
+        subjectId: TICKET,
+        tenantId: TENANT,
+        from: 'diagnosed',
+        trigger: 'repair',
+        actor: 'ana',
+        actorType: 'staff',
+      });
+    });
+
+    const history = await log.history(dataSource.manager, TICKET, TENANT);
+    expect(history.map((row) => row.toState)).toEqual(['received', 'diagnosed', 'repaired']);
+    expect(history[0]?.occurredAt).toEqual(new Date('2031-02-03T09:00:00Z'));
+
+    const reversed = await log.reverse(dataSource.manager, {
+      subjectId: TICKET,
+      tenantId: TENANT,
+      actor: 'the owner',
+      actorType: 'staff',
+      reason: 'repaired the wrong device',
+    });
+    expect(reversed).toMatchObject({ from: 'repaired', to: 'diagnosed' });
   });
 });
 

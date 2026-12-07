@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/rates",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Published exchange rates, from the central banks that publish them",
   "license": "AGPL-3.0-only",
   "repository": {
@@ -41,8 +41,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@birtalanrobert/money": "workspace:^",
+    "@birtalanrobert/clock": "workspace:^",
     "@birtalanrobert/database": "workspace:^",
+    "@birtalanrobert/money": "workspace:^",
     "@birtalanrobert/observability": "workspace:^",
     "fast-xml-parser": "^5.11.1"
   },

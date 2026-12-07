@@ -210,6 +210,59 @@ describe('row-level security', () => {
     expect(result.role).toBe('rls_app_role');
   });
 
+  it('passes an application role that owns nothing, with the owner check on', async () => {
+    const result = await checkRlsEffective(appDataSource, { refuseTableOwner: true });
+    expect(result.effective).toBe(true);
+    expect(result.ownedTables).toBeUndefined();
+  });
+
+  it('runs a crossing on the platform connection, and records why before it runs', async () => {
+    const recorded: Array<{ action: string; entityType?: string; metadata?: unknown }> = [];
+    const scoped = new TenantScopedRepository(appDataSource, Note, {
+      // The superuser connection stands in for a platform role that may read
+      // across tenants; the application role is held to one by the policy.
+      platform: dataSource,
+      audit: { record: async (entry) => void recorded.push(entry) },
+    });
+
+    await asTenant(TENANT_A, () =>
+      runInTenantTransaction(
+        appDataSource,
+        async (manager) => {
+          // The application role sees only its restaurant's rows: the policy.
+          expect(await manager.query('SELECT body FROM tenancy_test_note')).toHaveLength(2);
+
+          const everyone = await scoped.unscoped('monthly platform usage report', (repo) =>
+            repo.find(),
+          );
+          expect(everyone).toHaveLength(3);
+        },
+        { tenantId: TENANT_A },
+      ),
+    );
+
+    expect(recorded).toEqual([
+      {
+        action: 'tenancy.unscoped',
+        entityType: 'Note',
+        metadata: { reason: 'monthly platform usage report' },
+      },
+    ]);
+  });
+
+  it('refuses a crossing with no reason, and records nothing', async () => {
+    const recorded: unknown[] = [];
+    const scoped = new TenantScopedRepository(appDataSource, Note, {
+      platform: dataSource,
+      audit: { record: async (entry) => void recorded.push(entry) },
+    });
+
+    await expect(
+      asTenant(TENANT_A, () => scoped.unscoped('', (repo) => repo.find())),
+    ).rejects.toThrow(/substantive reason/);
+    expect(recorded).toEqual([]);
+  });
+
   it('binds the tenant inside the transaction', async () => {
     await runInTenantTransaction(
       appDataSource,
@@ -267,5 +320,56 @@ describe('row-level security', () => {
     await runInTransaction(appDataSource, async (manager) => {
       expect(await currentBoundTenant(manager)).toBeUndefined();
     });
+  });
+});
+
+describe('a role that owns the tables', () => {
+  let ownerDataSource: DataSource;
+
+  beforeAll(async () => {
+    await dataSource.query(`DROP TABLE IF EXISTS tenancy_owned_probe`);
+    await dataSource.query(`DROP OWNED BY rls_owner_role`).catch(() => undefined);
+    await dataSource.query(`DROP ROLE IF EXISTS rls_owner_role`);
+    await dataSource.query(
+      `CREATE ROLE rls_owner_role LOGIN PASSWORD 'rls_owner_role' NOSUPERUSER NOBYPASSRLS`,
+    );
+    await dataSource.query(`GRANT USAGE ON SCHEMA public TO rls_owner_role`);
+    await dataSource.query(`CREATE TABLE tenancy_owned_probe (id int PRIMARY KEY)`);
+    await dataSource.query(`ALTER TABLE tenancy_owned_probe OWNER TO rls_owner_role`);
+
+    ownerDataSource = new DataSource({
+      type: 'postgres',
+      url: 'postgres://rls_owner_role:rls_owner_role@localhost:3050/mortar_test',
+      synchronize: false,
+    });
+    await ownerDataSource.initialize();
+  });
+
+  afterAll(async () => {
+    if (ownerDataSource?.isInitialized) await ownerDataSource.destroy();
+    await dataSource.query(`DROP TABLE IF EXISTS tenancy_owned_probe`);
+    await dataSource
+      .query(`REVOKE USAGE ON SCHEMA public FROM rls_owner_role`)
+      .catch(() => undefined);
+    await dataSource.query(`DROP ROLE IF EXISTS rls_owner_role`).catch(() => undefined);
+  });
+
+  it('passes the check as before when the owner option is off', async () => {
+    // Other products connect as the role that created their tables, and the
+    // check must keep passing them unless they ask for more.
+    const result = await checkRlsEffective(ownerDataSource);
+    expect(result.effective).toBe(true);
+    await expect(assertRlsEffective(ownerDataSource)).resolves.toBeUndefined();
+  });
+
+  it('fails the check when the owner option is on, naming what it owns', async () => {
+    const result = await checkRlsEffective(ownerDataSource, { refuseTableOwner: true });
+
+    expect(result.effective).toBe(false);
+    expect(result.ownedTables).toEqual(['tenancy_owned_probe']);
+    expect(result.reason).toMatch(/owns 1 table/);
+    await expect(assertRlsEffective(ownerDataSource, { refuseTableOwner: true })).rejects.toThrow(
+      /not effective/i,
+    );
   });
 });

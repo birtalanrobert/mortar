@@ -1,4 +1,5 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import { CreatedAt } from '@birtalanrobert/database';
+import { Column, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
 /**
  * Which device holds which pass.
@@ -26,7 +27,7 @@ export class WalletRegistration {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
+  @CreatedAt({ name: 'created_at' })
   createdAt!: Date;
 
   /** Apple's opaque per-device identifier. The device's only credential. */
@@ -64,7 +65,7 @@ export class WalletPushDelivery {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
+  @CreatedAt({ name: 'created_at' })
   createdAt!: Date;
 
   @Column('varchar', { name: 'pass_type_identifier', length: 128 })
@@ -110,7 +111,7 @@ export class WalletDeviceLog {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @CreateDateColumn({ type: 'timestamptz', name: 'created_at' })
+  @CreatedAt({ name: 'created_at' })
   createdAt!: Date;
 
   @Column('text')

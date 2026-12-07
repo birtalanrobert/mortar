@@ -1,14 +1,6 @@
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  Index,
-  OneToMany,
-  PrimaryGeneratedColumn,
-  Unique,
-  UpdateDateColumn,
-} from 'typeorm';
+import { Column, Entity, Index, OneToMany, PrimaryGeneratedColumn, Unique } from 'typeorm';
 import type { MembershipRole } from './membership-role';
+import { CreatedAt, UpdatedAt } from '@birtalanrobert/database';
 
 /**
  * A named set of permissions.
@@ -80,10 +72,10 @@ export abstract class BaseRole {
   @Column({ type: 'boolean', default: false })
   isDefault!: boolean;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreatedAt()
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: 'timestamptz' })
+  @UpdatedAt()
   updatedAt!: Date;
 
   // --- relations ---

@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import type { InboundAttachment, InboundMessage } from './message';
 
 interface Part {
@@ -299,7 +300,7 @@ function parameter(header: string, name: string): string | undefined {
  * refusing over, and "when we received it" is the more useful answer anyway.
  */
 function parseDate(value?: string): Date {
-  if (!value) return new Date();
+  if (!value) return now();
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  return Number.isNaN(parsed.getTime()) ? now() : parsed;
 }

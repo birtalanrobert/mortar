@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import { Resend } from 'resend';
 import { emailHeaders } from './email-headers';
 import {
@@ -125,7 +126,7 @@ export class ResendMessagePort implements MessagePort {
       throw new Error(`Resend refused the message${error ? `: ${error.message}` : '.'}`);
     }
 
-    return { providerMessageId: data.id, acceptedAt: new Date() };
+    return { providerMessageId: data.id, acceptedAt: now() };
   }
 
   /**

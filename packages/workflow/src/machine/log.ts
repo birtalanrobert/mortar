@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import type { EntityManager, EntityTarget } from 'typeorm';
 import type { Machine } from './machine';
 import type { TransitionLogEntity } from './log.entity';
@@ -134,11 +135,7 @@ export class TransitionLog<
       throw new TransitionRefused('', 'reverse', reversal.actorType, []);
     }
 
-    const [last] = await manager.find(this.entity, {
-      where: { subjectId: reversal.subjectId, tenantId: reversal.tenantId },
-      order: { occurredAt: 'DESC', id: 'DESC' },
-      take: 1,
-    });
+    const last = await this.last(manager, reversal.subjectId, reversal.tenantId);
 
     if (!last) {
       throw new Error(`Nothing has happened to ${reversal.subjectId}, so nothing can be reversed`);
@@ -167,6 +164,7 @@ export class TransitionLog<
       reason: reversal.reason,
       reverses: last.id,
       detail: null,
+      occurredAt: notBefore(now(), last.occurredAt),
     });
     await repository.save(row);
 
@@ -197,12 +195,21 @@ export class TransitionLog<
     subjectId: string,
     tenantId: string,
   ): Promise<Date | undefined> {
+    return (await this.last(manager, subjectId, tenantId))?.occurredAt;
+  }
+
+  /** The subject's most recent move, if it has one. */
+  private async last(
+    manager: EntityManager,
+    subjectId: string,
+    tenantId: string,
+  ): Promise<TransitionLogEntity | undefined> {
     const [last] = await manager.find(this.entity, {
       where: { subjectId, tenantId },
       order: { occurredAt: 'DESC', id: 'DESC' },
       take: 1,
     });
-    return last?.occurredAt;
+    return last;
   }
 
   private async write(
@@ -214,6 +221,14 @@ export class TransitionLog<
     if (!move.actor.trim()) {
       throw new Error('Every transition needs an actor: a name, an id, or the system.');
     }
+
+    /*
+     * The opening move has nothing before it to come after. Every other move
+     * reads the one it follows, so that it is stamped later even when the
+     * clock answers the same instant twice — see `occurredAt` on the entity.
+     */
+    const previous =
+      from === null ? undefined : await this.last(manager, move.subjectId, move.tenantId);
 
     const repository = manager.getRepository(this.entity);
     const row = repository.create({
@@ -227,9 +242,19 @@ export class TransitionLog<
       reason: move.reason ?? null,
       reverses: null,
       detail: move.detail ?? null,
+      occurredAt: notBefore(now(), previous?.occurredAt),
     });
     await repository.save(row);
 
     return { id: row.id, from, to };
   }
+}
+
+/**
+ * `at`, unless the previous move is at or after it — then one millisecond past
+ * the previous move, so a subject's history has exactly one order.
+ */
+function notBefore(at: Date, previous: Date | undefined): Date {
+  if (!previous || at.getTime() > previous.getTime()) return at;
+  return new Date(previous.getTime() + 1);
 }

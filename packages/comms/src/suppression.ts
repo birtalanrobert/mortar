@@ -1,3 +1,4 @@
+import { now as currentTime } from '@birtalanrobert/clock';
 import type { SuppressionReason } from './suppression.entity';
 
 /**
@@ -20,7 +21,7 @@ export const REFUSALS_BEFORE_SUPPRESSING = 3;
 export const REFUSAL_HOLDS_FOR_DAYS = 90;
 
 /** When a suppression stops applying, or `null` when it never does. */
-export function suppressionExpiry(reason: SuppressionReason, now = new Date()): Date | null {
+export function suppressionExpiry(reason: SuppressionReason, now = currentTime()): Date | null {
   if (reason === 'unsubscribed') return null;
 
   const expires = new Date(now);

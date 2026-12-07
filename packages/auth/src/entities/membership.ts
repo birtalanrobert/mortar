@@ -1,6 +1,5 @@
 import {
   Column,
-  CreateDateColumn,
   Entity,
   Index,
   JoinColumn,
@@ -8,10 +7,10 @@ import {
   OneToMany,
   PrimaryGeneratedColumn,
   Unique,
-  UpdateDateColumn,
 } from 'typeorm';
 import type { MembershipRole } from './membership-role';
 import type { User } from './user';
+import { CreatedAt, UpdatedAt } from '@birtalanrobert/database';
 
 export type MembershipStatus = 'invited' | 'active' | 'suspended';
 
@@ -51,10 +50,10 @@ export abstract class BaseMembership {
   @Column({ type: 'timestamptz', nullable: true })
   joinedAt!: Date | null;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreatedAt()
   createdAt!: Date;
 
-  @UpdateDateColumn({ type: 'timestamptz' })
+  @UpdatedAt()
   updatedAt!: Date;
 
   // --- relations ---

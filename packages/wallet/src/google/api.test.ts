@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { verifyJwt } from '../jwt';
 import { GoogleWalletApi } from './api';
 import { RecordingGoogleWallet } from './port';
@@ -168,6 +169,47 @@ describe('writing to Google', () => {
 
     expect(calls[1]?.url).toContain('/loyaltyClass/');
     expect(calls[2]?.url).toContain('/loyaltyObject/');
+  });
+});
+
+describe('the access token, against the installed time source', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  /**
+   * With no `now` option the client reads `@birtalanrobert/clock`, so a product
+   * that fixes or moves its time sees the token age with it — refreshed at
+   * fifty minutes exactly, and not a millisecond before.
+   */
+  it('reuses the token until fifty minutes have passed on the installed clock, then exchanges again', async () => {
+    const clock = fixedTime('2031-03-04T10:00:00Z');
+    useTimeSource(clock);
+
+    const { calls, fetch: stub } = stubbed((call) =>
+      call.url.includes('oauth2') ? token() : { status: 200 },
+    );
+    const client = new GoogleWalletApi({
+      serviceAccountEmail: 'passes@stamped.iam.gserviceaccount.com',
+      privateKey: PEM,
+      fetch: stub,
+    });
+    const exchanges = () => calls.filter((one) => one.url.includes('oauth2'));
+
+    await client.upsertObject({ id: '3388.card-1' });
+
+    const assertion = new URLSearchParams(exchanges()[0]!.body).get('assertion')!;
+    const issuedAt = Date.parse('2031-03-04T10:00:00Z') / 1000;
+    expect(verifyJwt(assertion, publicKey, 'RS256')?.claims).toMatchObject({
+      iat: issuedAt,
+      exp: issuedAt + 3600,
+    });
+
+    clock.advance(50 * 60_000 - 1);
+    await client.upsertObject({ id: '3388.card-2' });
+    expect(exchanges()).toHaveLength(1);
+
+    clock.advance(1);
+    await client.upsertObject({ id: '3388.card-3' });
+    expect(exchanges()).toHaveLength(2);
   });
 });
 

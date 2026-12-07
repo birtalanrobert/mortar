@@ -1,3 +1,4 @@
+import { monotonicMs } from '@birtalanrobert/clock';
 import { CLOSE_SUPERSEDED } from './close-codes';
 import { ChannelCursor } from './gaps';
 import { parseFrame, type ClientFrame, type RealtimeEvent, type ServerFrame } from './wire';
@@ -32,7 +33,15 @@ export interface ClientOptions {
   readonly heartbeatMs?: number;
   /** How often the fallback asks, when there is no socket. */
   readonly pollMs?: number;
-  /** Injected so tests need no browser and no timers of their own. */
+  /**
+   * Injected so tests need no browser and no timers of their own.
+   *
+   * Its readings are only compared with each other — how long since the
+   * server was last heard from — so left out it is the monotonic clock, not
+   * the installed time source: a fixed test clock would otherwise never let a
+   * silent connection be noticed, and a clock moved forward would drop a
+   * healthy one.
+   */
   readonly now?: () => number;
   readonly socketFactory?: (url: string) => SocketLike;
   readonly fetch?: typeof globalThis.fetch;
@@ -58,7 +67,8 @@ export interface SocketLike {
  * because a fallback written after the thing it backs up is one nobody has
  * seen work.
  *
- * Dependency-free and framework-free. Four browser bundles import it.
+ * Framework-free, and its one dependency, `@birtalanrobert/clock`, has none of
+ * its own. Four browser bundles import it.
  */
 export class RealtimeClient {
   private socket: SocketLike | null = null;
@@ -96,7 +106,7 @@ export class RealtimeClient {
   }
 
   private now(): number {
-    return this.options.now?.() ?? Date.now();
+    return this.options.now?.() ?? monotonicMs();
   }
 
   private moveTo(state: ConnectionState): void {

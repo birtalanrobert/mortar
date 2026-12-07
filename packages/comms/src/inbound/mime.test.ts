@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { parseMime } from './mime';
 
 /** Real messages use CRLF; a parser that only handles LF fails in production. */
@@ -324,6 +325,20 @@ describe('parseMime', () => {
     const message = parseMime(crlf(['From: a@example.com', 'Date: yesterday-ish', '', 'x']));
 
     expect(message.receivedAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  describe('with a clock installed', () => {
+    afterEach(() => useTimeSource(systemTime));
+
+    it('falls back to the installed time, to the millisecond', () => {
+      useTimeSource(fixedTime('2031-01-15T08:30:00.250Z'));
+
+      const unusable = parseMime(crlf(['From: a@example.com', 'Date: yesterday-ish', '', 'x']));
+      const absent = parseMime(crlf(['From: a@example.com', '', 'x']));
+
+      expect(unusable.receivedAt.toISOString()).toBe('2031-01-15T08:30:00.250Z');
+      expect(absent.receivedAt.toISOString()).toBe('2031-01-15T08:30:00.250Z');
+    });
   });
 
   it('stops rather than recursing forever on a deeply nested message', () => {

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 
-import { instantOf } from './microsoft';
+import { MicrosoftCalendar, instantOf } from './microsoft';
 
 /**
  * The time arithmetic, which is the part that is wrong for a year.
@@ -34,5 +35,34 @@ describe('a Graph time', () => {
      * with an odd zone must not take the whole thing down.
      */
     expect(parse('2026-06-15T09:00:00.0000000', 'Mars/Olympus')).toBe(Date.UTC(2026, 5, 15, 9));
+  });
+});
+
+describe('when an access token from Microsoft lapses', () => {
+  afterEach(() => {
+    useTimeSource(systemTime);
+    vi.unstubAllGlobals();
+  });
+
+  it('is counted from the installed clock, which is what decides when to refresh it', async () => {
+    /*
+     * Microsoft says how long the token lasts, not when it ends, so the end is
+     * ours to work out — and the service compares it with the installed clock
+     * to decide whether to refresh. Counted from the machine's clock instead, a
+     * test that fixes the time would see every token already expired, or never.
+     */
+    useTimeSource(fixedTime('2031-04-05T06:00:00Z'));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ access_token: 'access', refresh_token: 'refresh', expires_in: 3599 }),
+      ),
+    );
+
+    const tokens = await new MicrosoftCalendar({ clientId: 'id', clientSecret: 'secret' }).refresh(
+      'refresh',
+    );
+
+    expect(tokens.expiresAt).toBe(Date.parse('2031-04-05T06:59:59Z'));
   });
 });

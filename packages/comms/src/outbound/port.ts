@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { now } from '@birtalanrobert/clock';
 
 /**
  * How a message travels.
@@ -188,6 +189,6 @@ export class NoopMessagePort implements MessagePort {
      * provider refused, which is a failure in whatever was being tested rather
      * than in the double.
      */
-    return { acceptedAt: new Date(), providerMessageId: `noop-${randomUUID()}` };
+    return { acceptedAt: now(), providerMessageId: `noop-${randomUUID()}` };
   }
 }

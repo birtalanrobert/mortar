@@ -4,6 +4,115 @@ Each package carries its own version. A release publishes only the packages
 whose version is not yet on the registry; `pnpm release` asks npm and skips the
 rest.
 
+## clock 1.2.0
+
+### Added
+
+- **The current time, from one source.** `now()`, `nowMs()` and `nowSeconds()`
+  answer from a source installed once per process — `useTimeSource`, or
+  `TimeModule` from the new `./nestjs` entry, which also offers it for injection
+  with `@InjectTime()`. `systemTime` is the default; `fixedTime` is for tests;
+  `offsetTime` adds an offset the product controls and throws
+  `OffsetTimeInProductionError` in a deployment marked production. The source
+  is kept on `globalThis`, so two copies of this package agree. Every package
+  below now reads the time through it, and a test in this repository fails on a
+  stray `Date.now()`, `new Date()`, TypeORM date column or SQL `now()`.
+- **`monotonicMs()` and `realNowMs()`**, for the two readings that are not the
+  current time: how long something took, and values compared with expiries
+  Redis keeps itself, which stay on real time when the product's clock moves.
+
+## database 1.3.0
+
+### Added
+
+- **`@CreatedAt()` and `@UpdatedAt()`**, filled from the time source by
+  `TimestampSubscriber`, which `buildDataSourceOptions` registers. Rows were
+  dated by PostgreSQL's clock before, through TypeORM's own date columns.
+- **Named connections.** `DatabaseModule.forConnection(name, …)` and
+  `forConnectionAsync`, injected with `@InjectDataSource(name)` or
+  `@InjectDatabase(name)`. Each has its own pool and never runs migrations
+  unless told to.
+- **`TenantSecrets`**, sealing a secret with a key that belongs to one tenant:
+  a key per tenant wrapped by a master key, the tenant bound to every value.
+  `sealSecret` and `openSecret` take an optional context for that binding.
+- **`deleteGuardSql(table, { exceptRole })`**, refusing `DELETE` from every role
+  but the one that runs retention sweeps.
+
+### Changed
+
+- **`BaseEntity`'s `createdAt` and `updatedAt` come from the time source.** A
+  data source built without `buildDataSourceOptions` needs
+  `subscribers: [TimestampSubscriber]` for `updatedAt` to move on updates.
+- **A transaction belongs to its connection.** `resolveManager`,
+  `runInTransaction` and the other helpers resolve the transaction of the
+  connection asked for; a transaction on one connection is never handed to code
+  that asked for another, and one opened on a second connection inside the first
+  is its own. `getTransactionManager`, `isInTransaction` and `transactionDepth`
+  take an optional connection.
+
+## tenancy 1.2.0
+
+### Added
+
+- **`refuseTableOwner`**, an option of `checkRlsEffective` and
+  `assertRlsEffective` that also refuses a connecting role owning tables in the
+  current schema, which could switch their row-level security off. Off by
+  default.
+- **A platform connection and an auditor for `unscoped()`.**
+  `TenantScopedRepository` takes `{ platform, audit }`: the escape hatch runs on
+  the platform connection and records its reason, before the work runs, as
+  `tenancy.unscoped`. Without them it behaves as before.
+
+## audit 1.1.0
+
+### Added
+
+- **`auditDeleteGuardSql(sweepRole)`**, for a product's own migration: the audit
+  log then refuses deletion from every role but the sweep role, as its migration
+  already refuses updates.
+
+### Changed
+
+- `occurredAt` comes from the time source.
+
+## workflow 1.7.0
+
+### Added
+
+- **`refuseDelete: { sweepRole }`**, an option of `appendOnlySql`: the table
+  refuses deletion as well as updates, except by the sweep role.
+  `dropAppendOnlySql` removes that guard too.
+
+### Changed
+
+- Links, public links and the transition log read the time from the source. A
+  move recorded at the same instant as the subject's previous one is stamped a
+  millisecond after it, so the log keeps its order and `reverse` undoes the
+  right move.
+
+## jobs 1.5.0
+
+### Changed
+
+- **A scanner does not skip work when its clock jumps forward.** It starts its
+  next window where the last one ended when the clock has moved past it, so
+  everything due in between fires once. Durations are measured monotonically;
+  the last-success gauge stays on real time.
+
+## auth 1.7.0, comms 1.15.0, calendars 1.1.0, context 1.3.0, files 1.12.0, links 1.1.0, redis 1.3.0, realtime 2.5.0, idempotency 1.3.0, rates 1.1.0, wallet 1.4.0, commerce 4.5.0, vouchers 1.1.0, billing 7.4.0, game-economy 2.2.0, messaging 1.3.0
+
+### Changed
+
+- **The time comes from `@birtalanrobert/clock`.** Every reading of the current
+  time — sessions, tokens, locks, suppressions, links, presigned uploads,
+  vouchers, subscriptions — and every time written into a row, including those
+  raw SQL used to leave to `now()`, now follow the installed source, so a test
+  can fix it and a local environment can move it. Durations, timeouts and lock
+  waits are measured monotonically, and values compared with Redis's own
+  expiries stay on real time. Entities that used TypeORM's date columns use
+  `@CreatedAt()` and `@UpdatedAt()`. `context`'s `startedAt` keeps its meaning;
+  `elapsedMs()` is measured monotonically.
+
 ## billing 7.3.0
 
 ### Fixed

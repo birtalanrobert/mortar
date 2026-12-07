@@ -1,6 +1,7 @@
 import { createHash, createPrivateKey, type KeyObject } from 'node:crypto';
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
+import { now } from '@birtalanrobert/clock';
 import { ValidationError } from '@birtalanrobert/http';
 
 /**
@@ -51,7 +52,8 @@ export interface SignOptions {
    *
    * Injected rather than read from the clock so a build can be made
    * byte-reproducible — which is what lets the golden-file tests assert on a
-   * whole archive instead of on the parts that happen to be stable.
+   * whole archive instead of on the parts that happen to be stable. Left out,
+   * it is `now()` from the installed time source.
    */
   signedAt?: Date;
 }
@@ -84,7 +86,7 @@ export async function signDetached(
       }),
       new pkijs.Attribute({
         type: OID.signingTime,
-        values: [new asn1js.UTCTime({ valueDate: options.signedAt ?? new Date() })],
+        values: [new asn1js.UTCTime({ valueDate: options.signedAt ?? now() })],
       }),
       new pkijs.Attribute({
         type: OID.messageDigest,

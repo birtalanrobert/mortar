@@ -1,8 +1,9 @@
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { runInContext } from '@birtalanrobert/context';
 import { createTestDataSource, runInTransaction } from '@birtalanrobert/database';
 import { ConflictError, ValidationError } from '@birtalanrobert/http';
 import type { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { IdempotencyRecord } from './entity';
 import { IdempotencyService } from './service';
 import { idempotencyMigrations } from './index';
@@ -224,5 +225,26 @@ describe('expiry', () => {
 
     expect(await brief.purgeExpired()).toBe(1);
     expect(await dataSource.getRepository(IdempotencyRecord).count()).toBe(0);
+  });
+});
+
+describe('against the installed time source', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  it('claims at the source’s time and purges by it when given no date', async () => {
+    const clock = fixedTime('2031-04-05T10:00:00Z');
+    useTimeSource(clock);
+    const hourly = new IdempotencyService(dataSource, { ttlMs: 60 * 60_000 });
+
+    await hourly.begin('k13', SCOPE, {});
+    const row = await dataSource.getRepository(IdempotencyRecord).findOneByOrFail({ key: 'k13' });
+    expect(row.claimedAt).toEqual(new Date('2031-04-05T10:00:00Z'));
+
+    // Expired at its own moment, so a purge at that moment does not take it yet.
+    clock.set('2031-04-05T11:00:00Z');
+    expect(await hourly.purgeExpired()).toBe(0);
+
+    clock.advance(1);
+    expect(await hourly.purgeExpired()).toBe(1);
   });
 });

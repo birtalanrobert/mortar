@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { monotonicMs } from '@birtalanrobert/clock';
 import type { Redis } from 'ioredis';
 
 export interface LockOptions {
@@ -66,13 +67,14 @@ export class RedisLocks {
     const { ttlMs = 30_000, waitMs = 0, retryDelayMs = 50 } = options;
     const key = this.key(name);
     const token = randomUUID();
-    const deadline = Date.now() + waitMs;
+    // Monotonic: a deadline for waiting, which a fixed or moved clock must not stretch or cut.
+    const deadline = monotonicMs() + waitMs;
 
     for (;;) {
       const acquired = await this.client.set(key, token, 'PX', ttlMs, 'NX');
       if (acquired === 'OK') return this.handle(key, token);
-      if (Date.now() >= deadline) return null;
-      await sleep(Math.min(retryDelayMs, Math.max(0, deadline - Date.now())));
+      if (monotonicMs() >= deadline) return null;
+      await sleep(Math.min(retryDelayMs, Math.max(0, deadline - monotonicMs())));
     }
   }
 

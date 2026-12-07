@@ -16,10 +16,15 @@
  * middleware, in a browser and in a Nest service. Node has had `crypto.subtle`
  * as a global since 20.
  *
- * No dependencies, nothing framework-shaped, and nothing that touches a
- * database: what a link *grants* is the consuming product's question, and a
- * package that answered it would need to know about that product's rows.
+ * Nothing framework-shaped, and nothing that touches a database: what a link
+ * *grants* is the consuming product's question, and a package that answered it
+ * would need to know about that product's rows. The one dependency is
+ * `@birtalanrobert/clock`, itself dependency-free, so that whether a link has
+ * expired is judged against the same "now" as everything else in the product —
+ * the one a test fixes, or a local environment moves forward.
  */
+
+import { now as currentTime, nowMs } from '@birtalanrobert/clock';
 
 export interface LinkPayload {
   /** What the link grants access to, as `type:id`. */
@@ -89,13 +94,13 @@ export async function verifyLink(token: string, secret: string): Promise<LinkRes
     return { ok: false, reason: 'malformed' };
   }
 
-  if (payload.expiresAt * 1000 <= Date.now()) return { ok: false, reason: 'expired' };
+  if (payload.expiresAt * 1000 <= nowMs()) return { ok: false, reason: 'expired' };
 
   return { ok: true, payload };
 }
 
 /** Seconds since the epoch, `seconds` from now. What `expiresAt` wants. */
-export const expiresIn = (seconds: number, now: Date = new Date()): number =>
+export const expiresIn = (seconds: number, now: Date = currentTime()): number =>
   Math.floor(now.getTime() / 1000) + seconds;
 
 async function sign(encoded: string, secret: string): Promise<string> {

@@ -98,6 +98,9 @@ importers:
 
   packages/audit:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/context':
         specifier: workspace:^
         version: link:../context
@@ -113,6 +116,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/context':
         specifier: workspace:^
         version: link:../context
@@ -134,6 +140,9 @@ importers:
 
   packages/billing:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/database':
         specifier: workspace:^
         version: link:../database
@@ -155,6 +164,9 @@ importers:
 
   packages/calendars:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/database':
         specifier: workspace:^
         version: link:../database
@@ -180,10 +192,17 @@ importers:
         specifier: ^1.0.0
         version: 1.1.0(ioredis@5.11.1)(pg@8.23.0)
 
-  packages/clock: {}
+  packages/clock:
+    dependencies:
+      '@nestjs/common':
+        specifier: ^10.0.0 || ^11.0.0
+        version: 11.2.3(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2)
 
   packages/commerce:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/context':
         specifier: workspace:^
         version: link:../context
@@ -211,6 +230,9 @@ importers:
 
   packages/comms:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/config':
         specifier: workspace:^
         version: link:../config
@@ -255,7 +277,11 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
 
-  packages/context: {}
+  packages/context:
+    dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
 
   packages/csv:
     dependencies:
@@ -278,6 +304,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/config':
         specifier: workspace:^
         version: link:../config
@@ -305,6 +334,9 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: ^3.700.0
         version: 3.1119.0
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/context':
         specifier: workspace:^
         version: link:../context
@@ -345,6 +377,9 @@ importers:
 
   packages/game-economy:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/database':
         specifier: workspace:^
         version: link:../database
@@ -381,6 +416,9 @@ importers:
 
   packages/idempotency:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/context':
         specifier: workspace:^
         version: link:../context
@@ -405,6 +443,9 @@ importers:
 
   packages/jobs:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/config':
         specifier: workspace:^
         version: link:../config
@@ -424,10 +465,17 @@ importers:
         specifier: ^5.0.0 || ^6.0.0
         version: 6.2.1(ioredis@5.11.1)(pg@8.23.0)
 
-  packages/links: {}
+  packages/links:
+    dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
 
   packages/messaging:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/database':
         specifier: workspace:^
         version: link:../database
@@ -473,6 +521,9 @@ importers:
 
   packages/rates:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/database':
         specifier: workspace:^
         version: link:../database
@@ -494,6 +545,9 @@ importers:
 
   packages/realtime:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@nestjs/common':
         specifier: ^11.0.0
         version: 11.2.3(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -510,6 +564,9 @@ importers:
 
   packages/redis:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/config':
         specifier: workspace:^
         version: link:../config
@@ -549,6 +606,9 @@ importers:
 
   packages/vouchers:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/database':
         specifier: workspace:^
         version: link:../database
@@ -570,6 +630,9 @@ importers:
 
   packages/wallet:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/context':
         specifier: workspace:^
         version: link:../context
@@ -597,6 +660,9 @@ importers:
 
   packages/workflow:
     dependencies:
+      '@birtalanrobert/clock':
+        specifier: workspace:^
+        version: link:../clock
       '@birtalanrobert/context':
         specifier: workspace:^
         version: link:../context

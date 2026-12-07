@@ -1,4 +1,5 @@
 import { IsNull, LessThan, type DataSource, type EntityManager } from 'typeorm';
+import { now, nowMs } from '@birtalanrobert/clock';
 import { resolveManager } from '@birtalanrobert/database';
 import { PublicLink } from './public-link.entity';
 import { isHandle, mintHandle, signHandle, verifyHandle } from './handle';
@@ -111,7 +112,7 @@ export class PublicLinkService {
      */
     if (!link) return { ok: false, reason: 'unknown' };
     if (link.revokedAt) return { ok: false, reason: 'revoked' };
-    if (link.expiresAt && link.expiresAt.getTime() <= Date.now()) {
+    if (link.expiresAt && link.expiresAt.getTime() <= nowMs()) {
       return { ok: false, reason: 'expired' };
     }
 
@@ -152,7 +153,7 @@ export class PublicLinkService {
       .update(
         { tenantId, subject, revokedAt: IsNull() },
         {
-          revokedAt: new Date(),
+          revokedAt: now(),
           revokedBy: options.revokedBy ?? null,
           reason: options.reason ?? null,
         },

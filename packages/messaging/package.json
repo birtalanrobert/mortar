@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/messaging",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "SMS segment counting, quiet hours, pumping detection and a message credit ledger",
   "license": "AGPL-3.0-only",
   "repository": {
@@ -42,6 +42,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@birtalanrobert/clock": "workspace:^",
     "@birtalanrobert/database": "workspace:^",
     "@birtalanrobert/tenancy": "workspace:^"
   },

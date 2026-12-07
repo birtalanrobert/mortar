@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { expiresIn, signLink, verifyLink, type LinkPayload } from './index';
 
 const SECRET = 'a'.repeat(32);
@@ -89,5 +90,29 @@ describe('expiresIn', () => {
        payload built with `Date.now() + 3600` expires in nineteen seventy and
        every link the product mints is dead on arrival. */
     expect(expiresIn(3600, now)).toBe(Math.floor(now.getTime() / 1000) + 3600);
+  });
+});
+
+describe('by the installed clock', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  it('expires a link at its moment and not a millisecond before', async () => {
+    /*
+     * The link is minted and checked against the product's "now", so a test
+     * that fixes the time — or a local environment that moves it forward —
+     * sees the link lapse exactly when it says it will, whatever the machine's
+     * clock reads.
+     */
+    const time = fixedTime('2031-02-03T04:05:06Z');
+    useTimeSource(time);
+
+    const token = await signLink(payload({ expiresAt: expiresIn(3600) }), SECRET);
+    const lapses = Date.parse('2031-02-03T05:05:06Z');
+
+    time.set(lapses - 1);
+    expect((await verifyLink(token, SECRET)).ok).toBe(true);
+
+    time.set(lapses);
+    expect(await verifyLink(token, SECRET)).toEqual({ ok: false, reason: 'expired' });
   });
 });

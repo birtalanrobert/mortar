@@ -1,3 +1,4 @@
+import { nowMs } from '@birtalanrobert/clock';
 import { google, type calendar_v3 } from 'googleapis';
 import type { CalendarEvent } from '../sync';
 import { CalendarRevoked, type CalendarProvider, type CalendarTokens } from './port';
@@ -74,7 +75,7 @@ export class GoogleCalendar implements CalendarProvider {
     return {
       accessToken: tokens.access_token,
       ...(tokens.refresh_token ? { refreshToken: tokens.refresh_token } : {}),
-      expiresAt: tokens.expiry_date ?? Date.now() + 3_600_000,
+      expiresAt: tokens.expiry_date ?? nowMs() + 3_600_000,
       ...(account ? { account } : {}),
     };
   }
@@ -94,7 +95,7 @@ export class GoogleCalendar implements CalendarProvider {
         // Overwriting the stored one with `undefined` disconnects the calendar
         // within the hour.
         ...(credentials.refresh_token ? { refreshToken: credentials.refresh_token } : {}),
-        expiresAt: credentials.expiry_date ?? Date.now() + 3_600_000,
+        expiresAt: credentials.expiry_date ?? nowMs() + 3_600_000,
       };
     } catch (error) {
       throw revoked(error) ? new CalendarRevoked('google') : error;

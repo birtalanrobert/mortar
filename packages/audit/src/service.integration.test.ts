@@ -1,8 +1,9 @@
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { runInContext } from '@birtalanrobert/context';
 import { createTestDataSource, runInTransaction } from '@birtalanrobert/database';
 import { auditMigrations } from './index';
 import type { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AuditLogEntry } from './entity';
 import { AuditService } from './service';
 
@@ -211,6 +212,29 @@ describe('querying', () => {
   it('caps the page size so one query cannot pull the whole table', async () => {
     const page = await audit.query({ limit: 10_000 });
     expect(page.length).toBeLessThanOrEqual(1000);
+  });
+});
+
+describe('the time an action is recorded at', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  it('is the installed clock’s, not the database’s', async () => {
+    useTimeSource(fixedTime('2031-09-10T11:12:13.456Z'));
+
+    const { id } = await audit.record({ action: 'booking.created' });
+
+    const stored = await dataSource.getRepository(AuditLogEntry).findOneByOrFail({ id });
+    expect(stored.occurredAt.toISOString()).toBe('2031-09-10T11:12:13.456Z');
+  });
+
+  it('is filled from the installed clock for a row saved without one', async () => {
+    useTimeSource(fixedTime('2031-09-10T11:12:13.456Z'));
+
+    const repository = dataSource.getRepository(AuditLogEntry);
+    const { id } = await repository.save(repository.create({ action: 'system.started' }));
+
+    const stored = await repository.findOneByOrFail({ id });
+    expect(stored.occurredAt.toISOString()).toBe('2031-09-10T11:12:13.456Z');
   });
 });
 

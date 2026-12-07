@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/auth",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Identity, sessions, verification, invitations and RBAC primitives",
   "license": "AGPL-3.0-only",
   "type": "commonjs",
@@ -33,6 +33,7 @@
     "access": "public"
   },
   "dependencies": {
+    "@birtalanrobert/clock": "workspace:^",
     "@birtalanrobert/context": "workspace:^",
     "@birtalanrobert/database": "workspace:^",
     "@birtalanrobert/http": "workspace:^"

@@ -1,7 +1,8 @@
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { RedisLocks, createTestRedis, flushTestRedis } from '@birtalanrobert/redis';
 import { InMemoryMetrics } from '@birtalanrobert/observability';
 import type { Redis } from 'ioredis';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WindowScanner } from './scanner';
 
 interface Reminder {
@@ -70,6 +71,89 @@ describe('finding work', () => {
     const sent: string[] = [];
     await scanner([{ id: 'gone', dueAt: inMinutes(-5), kind: '2h' }], sent).scanOnce();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('a clock that is fixed, and then jumps', () => {
+  const start = Date.parse('2031-01-01T00:00:00Z');
+  const at = (ms: number) => new Date(start + ms);
+  const MINUTE = 60_000;
+  const DAY = 24 * 60 * MINUTE;
+
+  afterEach(() => {
+    useTimeSource(systemTime);
+  });
+
+  it('finds an item at the moment it enters the window, and not a millisecond before', async () => {
+    const time = fixedTime(start);
+    useTimeSource(time);
+    const sent: string[] = [];
+    // The window is fifteen minutes, so an item due at twenty minutes enters
+    // it when the clock passes five.
+    const subject = scanner([{ id: 'r1', dueAt: at(20 * MINUTE), kind: '2h' }], sent);
+
+    time.set(start + 5 * MINUTE);
+    await subject.scanOnce();
+    expect(sent).toEqual([]);
+
+    time.advance(1);
+    await subject.scanOnce();
+    expect(sent).toEqual(['r1:2h']);
+  });
+
+  it('fires everything due in a day it jumped over, each exactly once', async () => {
+    const time = fixedTime(start);
+    useTimeSource(time);
+    const sent: string[] = [];
+    const subject = scanner(
+      [
+        { id: 'first', dueAt: at(5 * MINUTE), kind: '2h' },
+        { id: 'morning', dueAt: at(3 * 60 * MINUTE), kind: '2h' },
+        { id: 'noon', dueAt: at(12 * 60 * MINUTE), kind: '2h' },
+        { id: 'late', dueAt: at(DAY - MINUTE), kind: '2h' },
+        { id: 'next', dueAt: at(DAY + 5 * MINUTE), kind: '2h' },
+        { id: 'later', dueAt: at(3 * DAY), kind: '2h' },
+      ],
+      sent,
+    );
+
+    await subject.scanOnce();
+    expect(sent).toEqual(['first:2h']);
+
+    // A local clock moved forward by a day, or a process that slept through it.
+    time.advance(DAY);
+    await subject.scanOnce();
+    expect(sent.sort()).toEqual(['first:2h', 'late:2h', 'morning:2h', 'next:2h', 'noon:2h']);
+
+    // And nothing twice: the next pass overlaps the one that caught up.
+    time.advance(MINUTE);
+    await subject.scanOnce();
+    expect(sent).toHaveLength(5);
+  });
+
+  it('catches up again after a query that failed, rather than losing the stretch', async () => {
+    const time = fixedTime(start);
+    useTimeSource(time);
+    const sent: string[] = [];
+    let failing = false;
+    const items = [{ id: 'missed', dueAt: at(6 * 60 * MINUTE), kind: '2h' as const }];
+    const subject = scanner(items, sent, {
+      find: async (from, to) => {
+        if (failing) throw new Error('database unavailable');
+        return items.filter((item) => item.dueAt >= from && item.dueAt < to);
+      },
+    });
+
+    await subject.scanOnce();
+    time.advance(DAY);
+    failing = true;
+    await subject.scanOnce();
+    expect(sent).toEqual([]);
+
+    failing = false;
+    time.advance(MINUTE);
+    await subject.scanOnce();
+    expect(sent).toEqual(['missed:2h']);
   });
 });
 

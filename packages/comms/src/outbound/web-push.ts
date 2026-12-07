@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import webpush from 'web-push';
 import type { DataSource } from 'typeorm';
 import { PushSubscription } from '../push-subscription.entity';
@@ -116,7 +117,7 @@ export class WebPushMessagePort implements MessagePort {
         { TTL: this.options.ttlSeconds ?? 4 * 60 * 60 },
       );
 
-      return { acceptedAt: new Date(), providerMessageId: String(result.statusCode) };
+      return { acceptedAt: now(), providerMessageId: String(result.statusCode) };
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;
 

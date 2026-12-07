@@ -1,3 +1,4 @@
+import { CreatedAt } from '@birtalanrobert/database';
 import { Column, Entity, Index, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
 export type IdempotencyStatus = 'in_progress' | 'completed';
@@ -58,7 +59,7 @@ export class IdempotencyRecord {
   @Column({ type: 'text', nullable: true })
   responseBody!: string | null;
 
-  @Column({ type: 'timestamptz', default: () => 'now()' })
+  @CreatedAt()
   claimedAt!: Date;
 
   @Column({ type: 'timestamptz', nullable: true })

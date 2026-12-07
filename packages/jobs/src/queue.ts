@@ -3,6 +3,7 @@ import { Queue, type ConnectionOptions, type JobsOptions } from 'bullmq';
 import { connectionReady } from './connection-ready';
 import { DEFAULT_JOB_OPTIONS, type JobDefinition } from './job';
 import { attachContext } from './propagation';
+import { nowMs } from '@birtalanrobert/clock';
 
 export interface QueueRegistryOptions {
   connection: ConnectionOptions;
@@ -84,7 +85,8 @@ export class JobQueues {
     runAt: Date,
     options: JobsOptions = {},
   ): Promise<string | undefined> {
-    const delay = Math.max(0, runAt.getTime() - Date.now());
+    // BullMQ waits this long in real time; `runAt` is measured on the process's clock.
+    const delay = Math.max(0, runAt.getTime() - nowMs());
     return this.enqueue(definition, payload, { ...options, delay });
   }
 

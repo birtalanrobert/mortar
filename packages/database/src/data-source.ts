@@ -1,5 +1,6 @@
 import { DataSource, type DataSourceOptions, type MixedList } from 'typeorm';
 import { SnakeCaseNamingStrategy } from './naming';
+import { TimestampSubscriber } from './timestamps';
 
 export interface CreateDataSourceOptions {
   url: string;
@@ -22,6 +23,8 @@ export interface CreateDataSourceOptions {
   applicationName?: string;
   /** Escape hatch for anything not covered above. */
   extra?: Record<string, unknown>;
+  /** Entity subscribers beyond the timestamp one, which is always registered. */
+  subscribers?: Array<new () => object>;
 }
 
 /**
@@ -42,6 +45,7 @@ export function buildDataSourceOptions(options: CreateDataSourceOptions): DataSo
     logging = false,
     applicationName,
     extra = {},
+    subscribers = [],
   } = options;
 
   if (synchronize && process.env.NODE_ENV === 'production') {
@@ -56,6 +60,8 @@ export function buildDataSourceOptions(options: CreateDataSourceOptions): DataSo
     schema,
     entities,
     migrations,
+    // Fills `@CreatedAt` and `@UpdatedAt` from the process's time source.
+    subscribers: [TimestampSubscriber, ...subscribers],
     synchronize,
     logging,
     // Migrations are run deliberately, by a command, so that a deploy that

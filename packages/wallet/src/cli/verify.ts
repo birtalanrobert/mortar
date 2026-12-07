@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { now, nowMs } from '@birtalanrobert/clock';
 import { buildPkPass } from '../apple/build';
 import { daysUntilExpiry, readSigningCertificate } from '../apple/certificate';
 import { generateDevelopmentCertificate } from '../apple/development-certificate';
@@ -89,8 +90,8 @@ async function main(): Promise<number> {
   /* --- Apple --- */
 
   const supplied = pem(options.certificate);
-  const validFrom = new Date(Date.now() - 60_000);
-  const validTo = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+  const validFrom = new Date(nowMs() - 60_000);
+  const validTo = new Date(nowMs() + 365 * 24 * 60 * 60 * 1000);
 
   let material;
   let trustedRoots: string[];
@@ -135,7 +136,7 @@ async function main(): Promise<number> {
   }
 
   const certificate = readSigningCertificate(material.certificate);
-  const daysLeft = daysUntilExpiry(certificate, new Date());
+  const daysLeft = daysUntilExpiry(certificate, now());
 
   lines.push(`Certificate  ${certificate.passTypeIdentifier} / team ${certificate.teamIdentifier}`);
   lines.push(`             issued by ${certificate.issuer.split('\n').join(', ')}`);
@@ -213,7 +214,7 @@ async function main(): Promise<number> {
         issuerId,
         classSuffix: 'verify',
         objectSuffix: 'verify-1',
-        now: new Date(),
+        now: now(),
       }),
       loyaltyClass: buildLoyaltyClass(sampleContent(), {
         issuerId,
@@ -221,7 +222,7 @@ async function main(): Promise<number> {
         classSuffix: 'verify',
         programName: 'Verification',
       }),
-      now: new Date(),
+      now: now(),
     });
 
     /*

@@ -76,6 +76,19 @@ incident — are exactly the ones where an editable record is worthless.
 Retention is handled by deleting whole partitions of old entries as a policy,
 not by amending individual rows.
 
+The migration refuses updates from everybody. Deletion is the product's to
+close, because the role that runs retention sweeps is the product's to name:
+
+```ts
+import { auditDeleteGuardSql } from '@birtalanrobert/audit';
+
+for (const statement of auditDeleteGuardSql('app_sweep')) await runner.query(statement);
+```
+
+After that the audit trail can be neither rewritten nor removed by the
+application, and the sweep role still removes what the retention schedule says
+must go.
+
 ## `seq`
 
 A monotonic sequence beside the timestamp. Two entries written in the same

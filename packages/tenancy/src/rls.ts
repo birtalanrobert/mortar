@@ -96,6 +96,22 @@ export interface RlsEffectiveness {
   readonly role: string;
   readonly isSuperuser: boolean;
   readonly bypassRls: boolean;
+  /** The tables the role owns, when `refuseTableOwner` was asked for and it owns some. */
+  readonly ownedTables?: readonly string[];
+}
+
+export interface RlsCheckOptions {
+  /**
+   * Also refuse a role that owns tables in the current schema.
+   *
+   * `FORCE ROW LEVEL SECURITY` makes policies apply to a table's owner, but the
+   * owner may switch it off again — `ALTER TABLE … NO FORCE ROW LEVEL SECURITY`
+   * needs no privilege beyond owning the table. A product that wants its
+   * application role to be unable to undo its own isolation connects as a role
+   * that owns nothing, and asks this check to hold it to that. Off by default,
+   * so a product whose application role creates its own tables is unaffected.
+   */
+  readonly refuseTableOwner?: boolean;
 }
 
 /**
@@ -116,7 +132,10 @@ export interface RlsEffectiveness {
  * Call this at boot in any environment that relies on RLS, and refuse to start
  * if it is not effective.
  */
-export async function checkRlsEffective(dataSource: DataSource): Promise<RlsEffectiveness> {
+export async function checkRlsEffective(
+  dataSource: DataSource,
+  options: RlsCheckOptions = {},
+): Promise<RlsEffectiveness> {
   const rows = (await dataSource.query(
     `SELECT current_user AS role, rolsuper, rolbypassrls
        FROM pg_roles WHERE rolname = current_user`,
@@ -153,12 +172,38 @@ export async function checkRlsEffective(dataSource: DataSource): Promise<RlsEffe
     };
   }
 
+  if (options.refuseTableOwner) {
+    const owned = (await dataSource.query(
+      `SELECT tablename FROM pg_tables
+        WHERE tableowner = current_user AND schemaname = current_schema()
+        ORDER BY tablename`,
+    )) as Array<{ tablename: string }>;
+
+    if (owned.length > 0) {
+      const names = owned.map((table) => table.tablename);
+      return {
+        effective: false,
+        reason:
+          `Role '${row.role}' owns ${names.length} table(s) (${names.slice(0, 5).join(', ')}` +
+          `${names.length > 5 ? ', …' : ''}) and could switch their row-level security off. ` +
+          'Connect as a role that owns nothing.',
+        role: row.role,
+        isSuperuser: false,
+        bypassRls: false,
+        ownedTables: names,
+      };
+    }
+  }
+
   return { effective: true, role: row.role, isSuperuser: false, bypassRls: false };
 }
 
 /** Throws unless row-level security can apply. Call at boot. */
-export async function assertRlsEffective(dataSource: DataSource): Promise<void> {
-  const result = await checkRlsEffective(dataSource);
+export async function assertRlsEffective(
+  dataSource: DataSource,
+  options: RlsCheckOptions = {},
+): Promise<void> {
+  const result = await checkRlsEffective(dataSource, options);
   if (!result.effective) {
     throw new Error(
       `Row-level security is not effective for this connection: ${result.reason} ` +

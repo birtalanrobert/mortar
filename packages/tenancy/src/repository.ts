@@ -37,10 +37,39 @@ export interface TenantOwned extends ObjectLiteral {
  * The alternative — remembering `where: { tenantId }` at several hundred call
  * sites — fails the first time someone is in a hurry, and fails silently.
  */
+/**
+ * Records that tenant scoping was escaped, and why.
+ *
+ * The shape `AuditService` from `@birtalanrobert/audit` already has, named here
+ * rather than imported so that this package does not depend on that one.
+ */
+export interface CrossTenantAuditor {
+  record(entry: {
+    action: string;
+    entityType?: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<unknown>;
+}
+
+export interface TenantScopedRepositoryOptions {
+  /**
+   * The connection `unscoped` runs on.
+   *
+   * A product whose application role is held to one tenant by row-level
+   * security cannot read across tenants on that connection at all, which is the
+   * point; the few operations that must, run on a platform connection as a role
+   * that may. Without one, `unscoped` uses the repository's own connection.
+   */
+  readonly platform?: DataSource;
+  /** Where each crossing of the boundary is recorded, with its reason. */
+  readonly audit?: CrossTenantAuditor;
+}
+
 export class TenantScopedRepository<Entity extends TenantOwned> {
   constructor(
     private readonly dataSource: DataSource,
     private readonly entity: EntityTarget<Entity>,
+    private readonly options: TenantScopedRepositoryOptions = {},
   ) {}
 
   /** The tenant this repository is operating as. Throws if unscoped. */
@@ -175,6 +204,10 @@ export class TenantScopedRepository<Entity extends TenantOwned> {
    * real. Deliberately verbose to type and impossible to reach by accident,
    * and it takes a reason so the audit trail can explain why the boundary was
    * crossed.
+   *
+   * With a platform connection configured it runs there, as the role that may
+   * cross tenants; with an auditor configured the reason is recorded **before**
+   * the work runs, so a crossing that fails halfway is on record too.
    */
   async unscoped<T>(
     reason: string,
@@ -184,7 +217,16 @@ export class TenantScopedRepository<Entity extends TenantOwned> {
     if (!reason || reason.trim().length < 8) {
       throw new Error('unscoped() requires a substantive reason, for the audit trail.');
     }
-    return work(this.repo(manager));
+
+    await this.options.audit?.record({
+      action: 'tenancy.unscoped',
+      entityType: entityName(this.entity),
+      metadata: { reason: reason.trim() },
+    });
+
+    const platform = this.options.platform;
+    const em = manager ?? (platform ? resolveManager(platform) : resolveManager(this.dataSource));
+    return work(em.getRepository(this.entity));
   }
 }
 

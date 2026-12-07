@@ -6,6 +6,7 @@ import { resolveRegistry, type AuthEntityRegistry } from '../registry';
 import { InvalidTokenError } from '../errors';
 import { normaliseEmail } from '../email';
 import { hashToken, issueToken } from '../tokens';
+import { now as currentTime, nowMs } from '@birtalanrobert/clock';
 
 /** Default lifetimes, chosen per purpose rather than one blanket value. */
 export const DEFAULT_TTL: Record<AuthTokenType, number> = {
@@ -73,7 +74,7 @@ export class TokenService {
       await em.update(
         this.entities.authToken,
         { type: input.type, email, consumedAt: IsNull() },
-        { consumedAt: new Date() },
+        { consumedAt: currentTime() },
       );
     }
 
@@ -85,7 +86,7 @@ export class TokenService {
       userId: input.userId ?? null,
       tenantId: input.tenantId ?? null,
       payload: input.payload ?? null,
-      expiresAt: new Date(Date.now() + (input.ttlMs ?? DEFAULT_TTL[input.type])),
+      expiresAt: new Date(nowMs() + (input.ttlMs ?? DEFAULT_TTL[input.type])),
       consumedAt: null,
       createdBy: getContext()?.actor?.id ?? null,
     });
@@ -105,7 +106,7 @@ export class TokenService {
     const record = await this.manager(manager).findOne(this.entities.authToken, {
       where: { tokenHash: hashToken(token), type },
     });
-    if (!record || record.consumedAt || record.expiresAt <= new Date()) return null;
+    if (!record || record.consumedAt || record.expiresAt <= currentTime()) return null;
     return record;
   }
 
@@ -123,7 +124,7 @@ export class TokenService {
     manager?: EntityManager,
   ): Promise<BaseAuthToken> {
     const em = this.manager(manager);
-    const now = new Date();
+    const now = currentTime();
 
     const result = await em
       .createQueryBuilder()
@@ -171,7 +172,7 @@ export class TokenService {
     const result = await this.manager(manager).update(
       this.entities.authToken,
       { type, email: normaliseEmail(email), consumedAt: IsNull() },
-      { consumedAt: new Date() },
+      { consumedAt: currentTime() },
     );
     return result.affected ?? 0;
   }
@@ -187,12 +188,12 @@ export class TokenService {
     const result = await this.manager(manager).update(
       this.entities.authToken,
       { consumedAt: IsNull() },
-      { consumedAt: new Date() },
+      { consumedAt: currentTime() },
     );
     return result.affected ?? 0;
   }
 
-  async purgeExpired(now = new Date(), manager?: EntityManager): Promise<number> {
+  async purgeExpired(now = currentTime(), manager?: EntityManager): Promise<number> {
     const result = await this.manager(manager).delete(this.entities.authToken, {
       expiresAt: LessThan(now),
     });

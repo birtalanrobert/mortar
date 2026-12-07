@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/database",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "TypeORM DataSource, transactional context and migration conventions",
   "license": "AGPL-3.0-only",
   "type": "commonjs",
@@ -33,8 +33,9 @@
     "access": "public"
   },
   "dependencies": {
-    "@birtalanrobert/context": "workspace:^",
-    "@birtalanrobert/config": "workspace:^"
+    "@birtalanrobert/clock": "workspace:^",
+    "@birtalanrobert/config": "workspace:^",
+    "@birtalanrobert/context": "workspace:^"
   },
   "peerDependencies": {
     "@nestjs/common": "^10.0.0 || ^11.0.0",

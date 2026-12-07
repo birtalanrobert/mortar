@@ -1,3 +1,4 @@
+import { monotonicMs } from '@birtalanrobert/clock';
 import type { Logger } from '@birtalanrobert/observability';
 import type { Redis } from 'ioredis';
 
@@ -10,7 +11,8 @@ import type { Redis } from 'ioredis';
  * Redis had stopped. Listening here takes that over. The first error since the
  * connection was last ready is logged with its cause — a refused connection, a
  * wrong password — and the rest of the outage is not; `ready` after it is
- * logged with how long the outage lasted.
+ * logged with how long the outage lasted, measured on the monotonic clock
+ * because it is a duration rather than a time of day.
  */
 export function watchConnection(client: Redis, logger: Logger): void {
   const connection = client.options.connectionName ?? 'redis';
@@ -18,13 +20,16 @@ export function watchConnection(client: Redis, logger: Logger): void {
 
   client.on('error', (error: Error) => {
     if (lostAt !== null) return;
-    lostAt = Date.now();
+    lostAt = monotonicMs();
     logger.error('redis unreachable', error, { connection });
   });
 
   client.on('ready', () => {
     if (lostAt === null) return;
-    logger.info('redis reachable again', { connection, unreachableForMs: Date.now() - lostAt });
+    logger.info('redis reachable again', {
+      connection,
+      unreachableForMs: Math.round(monotonicMs() - lostAt),
+    });
     lostAt = null;
   });
 }

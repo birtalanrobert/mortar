@@ -1,3 +1,4 @@
+import { nowSeconds } from '@birtalanrobert/clock';
 import { decodeText, encodeText, hmac, timingSafeEqual, toBase64Url } from './encoding';
 
 /**
@@ -72,7 +73,10 @@ export interface VerifyOptions {
    * do work.
    */
   readonly isRevoked?: (jti: string) => Promise<boolean> | boolean;
-  /** Overridable for tests. Seconds since the epoch. */
+  /**
+   * Overridable for tests. Seconds since the epoch. Left out, it is the
+   * installed time source from `@birtalanrobert/clock`, which a test can also fix.
+   */
   readonly now?: () => number;
 }
 
@@ -82,7 +86,7 @@ export async function signLink(
 ): Promise<{ token: string; claims: LinkClaims }> {
   const complete: LinkClaims = {
     ...claims,
-    issuedAt: claims.issuedAt ?? Math.floor(Date.now() / 1000),
+    issuedAt: claims.issuedAt ?? nowSeconds(),
     jti: claims.jti ?? crypto.randomUUID(),
   };
 
@@ -123,7 +127,7 @@ export async function verifyLink(
    * Reporting a forged token as merely "expired" tells whoever made it that
    * their signature was accepted, which invites them to keep trying.
    */
-  const now = options.now?.() ?? Math.floor(Date.now() / 1000);
+  const now = options.now?.() ?? nowSeconds();
   if (claims.expiresAt <= now) return { ok: false, reason: 'expired' };
 
   if (options.isRevoked && (await options.isRevoked(claims.jti))) {

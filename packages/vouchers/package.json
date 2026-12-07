@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/vouchers",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Stored value: gift vouchers, prepaid packages and balances, as an append-only ledger",
   "license": "AGPL-3.0-only",
   "main": "./dist/index.js",
@@ -36,6 +36,7 @@
     "access": "public"
   },
   "dependencies": {
+    "@birtalanrobert/clock": "workspace:^",
     "@birtalanrobert/database": "workspace:^",
     "@birtalanrobert/http": "workspace:^",
     "@birtalanrobert/tenancy": "workspace:^",

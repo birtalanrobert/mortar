@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { now } from '@birtalanrobert/clock';
 import type { DataSource, EntityManager } from 'typeorm';
 import { InjectDataSource } from '@birtalanrobert/database';
 import { runInTenantTransaction } from '@birtalanrobert/tenancy';
@@ -211,7 +212,7 @@ export class CommerceService {
             instrument: result.instrument ?? null,
             // Only when the money actually moved. A hold has not moved it, and
             // a report that counted holds would overstate a business's takings.
-            takenAt: result.state === 'captured' ? new Date() : null,
+            takenAt: result.state === 'captured' ? now() : null,
             detail: result.detail ?? null,
             recordedBy: getActor()?.id ?? null,
           }),
@@ -296,7 +297,7 @@ export class CommerceService {
             expiryMonth: stored.expiryMonth ?? null,
             expiryYear: stored.expiryYear ?? null,
             consentText: input.consentText,
-            consentedAt: new Date(),
+            consentedAt: now(),
             storedBy: getActor()?.id ?? null,
           }),
         );
@@ -383,7 +384,7 @@ export class CommerceService {
             refunded: '0',
             provider: null,
             externalId: null,
-            takenAt: new Date(),
+            takenAt: now(),
             detail: input.detail ?? null,
             // Who wrote it down, because a cash payment has no other evidence.
             recordedBy: getActor()?.id ?? null,
@@ -412,7 +413,7 @@ export class CommerceService {
 
     return this.update(tenantId, paymentId, {
       state: result.state,
-      takenAt: result.state === 'captured' ? new Date() : null,
+      takenAt: result.state === 'captured' ? now() : null,
       ...(amount === undefined ? {} : { amount: String(amount) }),
       detail: result.detail ?? null,
     });
@@ -596,7 +597,7 @@ export class CommerceService {
 
     return this.update(tenantId, found.id, {
       state,
-      ...(state === 'captured' ? { takenAt: new Date() } : {}),
+      ...(state === 'captured' ? { takenAt: now() } : {}),
       ...(event.instrument ? { instrument: event.instrument } : {}),
       ...(event.detail ? { detail: event.detail } : {}),
     });
@@ -633,13 +634,24 @@ export class CommerceService {
     tenantId: string,
     account: { externalId: string; status: PayoutStatus; requirements: readonly string[] },
   ): Promise<void> {
+    /*
+     * Every time in this row comes from the process's clock, `created_at` and
+     * `updated_at` included.
+     *
+     * A raw statement passes no ORM subscriber, so left out they would fall
+     * back to the column's `DEFAULT now()` — the database's clock, which is not
+     * the one a test fixes or a local environment moves forward.
+     */
+    const at = now();
+
     await runInTenantTransaction(
       this.dataSource,
       async (scoped) => {
         await scoped.query(
           `INSERT INTO "mortar_payout_accounts"
-             ("tenant_id", "provider", "external_id", "status", "requirements", "ready_at")
-           VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+             ("tenant_id", "provider", "external_id", "status", "requirements", "ready_at",
+              "created_at", "updated_at")
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $7)
            ON CONFLICT ("tenant_id", "provider")
            DO UPDATE SET "external_id" = EXCLUDED."external_id",
                          "status" = EXCLUDED."status",
@@ -649,14 +661,15 @@ export class CommerceService {
                          -- worth keeping, and a later restriction does not
                          -- unmake it.
                          "ready_at" = COALESCE("mortar_payout_accounts"."ready_at", EXCLUDED."ready_at"),
-                         "updated_at" = now()`,
+                         "updated_at" = EXCLUDED."updated_at"`,
           [
             tenantId,
             this.provider.name,
             account.externalId,
             account.status,
             JSON.stringify([...account.requirements]),
-            account.status === 'ready' ? new Date() : null,
+            account.status === 'ready' ? at : null,
+            at,
           ],
         );
       },

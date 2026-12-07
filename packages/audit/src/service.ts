@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import { getContext } from '@birtalanrobert/context';
 import { resolveManager } from '@birtalanrobert/database';
 import type { DataSource, EntityManager } from 'typeorm';
@@ -90,7 +91,7 @@ export class AuditService {
       correlationId: context?.correlationId ?? null,
       ip: context?.ip ?? null,
       userAgent: context?.userAgent?.slice(0, 512) ?? null,
-      occurredAt: options.occurredAt ?? new Date(),
+      occurredAt: options.occurredAt ?? now(),
     });
 
     return this.manager(manager).save(AuditLogEntry, entry);

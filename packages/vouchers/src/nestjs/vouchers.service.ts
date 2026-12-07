@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { now as currentTime } from '@birtalanrobert/clock';
 import { In } from 'typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { InjectDataSource } from '@birtalanrobert/database';
@@ -85,7 +86,7 @@ export class VouchersService {
    * index that can fail is one that eventually does, and the failure would land
    * on a customer at a counter.
    */
-  async issue(tenantId: string, request: IssueRequest, now = new Date()): Promise<VoucherView> {
+  async issue(tenantId: string, request: IssueRequest, now = currentTime()): Promise<VoucherView> {
     if (!Number.isFinite(request.amount) || request.amount <= 0) {
       throw new ValidationError(
         [{ field: 'amount', message: 'A voucher is worth something.' }],
@@ -260,7 +261,7 @@ export class VouchersService {
       readonly actorId?: string;
       readonly note?: string;
     },
-    now = new Date(),
+    now = currentTime(),
   ): Promise<VoucherView> {
     return runInTenantTransaction(
       this.dataSource,
@@ -406,7 +407,7 @@ export class VouchersService {
           .getRepository(VoucherEntity)
           .update(
             { tenantId, id: voucher.id },
-            { cancelledAt: new Date(), cancelledReason: reason },
+            { cancelledAt: currentTime(), cancelledReason: reason },
           );
 
         return this.byId(tenantId, voucher.id);
@@ -423,7 +424,7 @@ export class VouchersService {
    * is looking at it cannot be reported on. Each write-off is an `expired`
    * entry, so the history still explains the zero.
    */
-  async expire(tenantId: string, now = new Date()): Promise<number> {
+  async expire(tenantId: string, now = currentTime()): Promise<number> {
     return runInTenantTransaction(
       this.dataSource,
       async (scoped) => {

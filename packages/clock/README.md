@@ -45,6 +45,55 @@ minute 1560 of the day it opened, not at minute 120 of the next one. That is
 what makes an overnight span one interval rather than two rows something has to
 remember to stitch together.
 
+## The current time
+
+Every package reads the time through `now()`, and one installed source decides
+what it answers. A session expiring, a token lapsing, a scanner finding work
+due and the `created_at` written into a row all get the same answer, so a test
+can fix the time and a local environment can move it forward without touching
+the machine's clock.
+
+```ts
+import { fixedTime, now, offsetTime, useTimeSource } from '@birtalanrobert/clock';
+
+// In a test: fixed, and moved on by the test itself.
+const time = fixedTime('2031-01-01T00:00:00Z');
+useTimeSource(time);
+time.advance(24 * 60 * 60 * 1000);
+now(); // 2031-01-02T00:00:00Z
+
+// Locally: the machine's clock plus an offset the product controls.
+useTimeSource(offsetTime({ offsetMs: () => offset, production: false }));
+```
+
+In a NestJS application `TimeModule` installs it while the container is built,
+and offers it for injection with `@InjectTime()`:
+
+```ts
+import { TimeModule } from '@birtalanrobert/clock/nestjs';
+
+TimeModule.forRootAsync({ inject: [CONFIG], useFactory: (config) => sourceFrom(config) });
+```
+
+**An offset clock refuses to exist in a deployment marked production.** A clock
+someone can move is a test instrument; in production it would be a way to
+expire every session and send every reminder at once.
+
+The source lives on `globalThis` under a registered symbol, so two copies of
+this package in one dependency tree read the same one.
+
+Two readings are deliberately **not** the current time, and have functions of
+their own so that the search for a stray `Date.now()` — a test in this
+repository that fails on one — finds only mistakes:
+
+- **`monotonicMs()`** measures how long something took, and how long to keep
+  waiting. Under a fixed clock a wait measured on `now()` would never end.
+- **`realNowMs()`** is real time, for values compared with **expiries Redis
+  keeps itself**: a scanner's duplicate claims, a rate limit's window, the
+  replay window of a repeated request. Redis counts those TTLs in real time, so
+  they stay on real time when the product's clock moves. A product never
+  depends on them across a jump of its own clock.
+
 ## Where it came from
 
 Project 02's slot engine, extracted at its second consumer — project 07's rota —

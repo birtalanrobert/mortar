@@ -1,3 +1,4 @@
+import { realNowMs } from '@birtalanrobert/clock';
 import type { Redis } from 'ioredis';
 
 export interface RateLimitResult {
@@ -78,7 +79,8 @@ export class RedisRateLimiter {
       SLIDING_WINDOW_SCRIPT,
       1,
       `${this.namespace}:${key}`,
-      String(Date.now()),
+      // Real time, not `now()`: the window lives under a PEXPIRE, which Redis counts in real time.
+      String(realNowMs()),
       String(windowMs),
       String(limit),
       String(cost),

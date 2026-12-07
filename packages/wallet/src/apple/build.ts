@@ -1,3 +1,4 @@
+import { now } from '@birtalanrobert/clock';
 import { createZip } from '@birtalanrobert/files/zip';
 import { BusinessRuleError } from '@birtalanrobert/http';
 import type { ImageSet, PassAssets, PassContent } from '../content';
@@ -14,7 +15,7 @@ export interface BuildOptions {
    *
    * Given one, the same content produces the same bytes — which is what the
    * golden-file tests rest on and what makes "did this pass change" a question
-   * with an answer. Left out, it is now.
+   * with an answer. Left out, it is `now()` from the installed time source.
    */
   builtAt?: Date;
   /**
@@ -95,7 +96,7 @@ export async function buildPkPass(
 
   const bytes = createZip(
     entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
-    { modified: options.builtAt ?? new Date() },
+    { modified: options.builtAt ?? now() },
   );
 
   return {

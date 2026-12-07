@@ -14,6 +14,7 @@ export {
   assertRlsEffective,
   bindTenantToTransaction,
   checkRlsEffective,
+  type RlsCheckOptions,
   currentBoundTenant,
   disableRlsSql,
   enableRlsSql,
@@ -21,7 +22,13 @@ export {
   type RlsEffectiveness,
 } from './rls';
 
-export { TenantScopedRepository, hasTenant, type TenantOwned } from './repository';
+export {
+  TenantScopedRepository,
+  hasTenant,
+  type CrossTenantAuditor,
+  type TenantOwned,
+  type TenantScopedRepositoryOptions,
+} from './repository';
 
 export {
   ALLOW_NO_TENANT,

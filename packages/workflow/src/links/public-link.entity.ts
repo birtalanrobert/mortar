@@ -1,3 +1,4 @@
+import { CreatedAt } from '@birtalanrobert/database';
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 /**
@@ -78,6 +79,6 @@ export class PublicLink {
   @Column({ type: 'varchar', length: 255, nullable: true })
   reason!: string | null;
 
-  @Column({ type: 'timestamptz', default: () => 'now()' })
+  @CreatedAt()
   createdAt!: Date;
 }

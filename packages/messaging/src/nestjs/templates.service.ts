@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { now } from '@birtalanrobert/clock';
 import type { DataSource, EntityManager } from 'typeorm';
 import { InjectDataSource } from '@birtalanrobert/database';
 import { runInTenantTransaction } from '@birtalanrobert/tenancy';
@@ -181,15 +182,23 @@ export class MessageTemplatesService {
     manager?: EntityManager,
   ): Promise<MessageTemplate> {
     const work = async (scoped: EntityManager): Promise<MessageTemplate> => {
+      /*
+       * `created_at` and `updated_at` are written from the process's clock.
+       *
+       * A raw statement passes no ORM subscriber, so left out they would fall
+       * back to the column's `DEFAULT now()` — the database's clock, which is
+       * not the one a test fixes or a local environment moves forward.
+       */
       await scoped.query(
         `INSERT INTO "mortar_message_templates"
-           ("tenant_id", "event", "channel", "locale", "heading", "body", "enabled")
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+           ("tenant_id", "event", "channel", "locale", "heading", "body", "enabled",
+            "created_at", "updated_at")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
          ON CONFLICT ("tenant_id", "event", "channel", "locale")
          DO UPDATE SET "heading" = EXCLUDED."heading",
                        "body" = EXCLUDED."body",
                        "enabled" = EXCLUDED."enabled",
-                       "updated_at" = now()`,
+                       "updated_at" = EXCLUDED."updated_at"`,
         [
           tenantId,
           input.event,
@@ -198,6 +207,7 @@ export class MessageTemplatesService {
           input.heading ?? null,
           input.body,
           input.enabled ?? true,
+          now(),
         ],
       );
 

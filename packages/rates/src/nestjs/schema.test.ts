@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { getMetadataArgsStorage } from 'typeorm';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
+import { TimestampSubscriber } from '@birtalanrobert/database';
+import { afterEach, describe, expect, it } from 'vitest';
+import { getMetadataArgsStorage, type InsertEvent, type ObjectLiteral } from 'typeorm';
 import { PublishedRate } from './published-rate.entity';
 import { ratesEntities, ratesMigrations } from './registry';
 
@@ -68,5 +70,37 @@ describe('the table this package ships', () => {
   it('has no row-level security, because a rate belongs to nobody', () => {
     expect(migration).not.toContain('ROW LEVEL SECURITY');
     expect(migration).not.toContain('enableRlsSql');
+  });
+});
+
+describe('when a rate was stored', () => {
+  afterEach(() => useTimeSource(systemTime));
+
+  /**
+   * `createdAt` is filled by `@birtalanrobert/database`'s subscriber from the
+   * installed time source rather than by the column's `DEFAULT now()`, so a
+   * product that fixes or moves its time sees the rows it stores dated with it.
+   * Shown here with the entity's own column metadata; the insert itself is in
+   * `rates.service.integration.test.ts`.
+   */
+  it('is the installed time source’s, not the database’s', () => {
+    useTimeSource(fixedTime('2031-09-15T06:00:00Z'));
+    const columns = getMetadataArgsStorage()
+      .columns.filter((one) => one.target === PublishedRate)
+      .map((one) => ({ target: one.target, propertyName: one.propertyName }));
+    const row: ObjectLiteral = {
+      source: 'BNR',
+      base: 'EUR',
+      quote: 'RON',
+      asOf: '2031-09-15',
+      rate: '4.9772',
+    };
+
+    new TimestampSubscriber().beforeInsert({
+      entity: row,
+      metadata: { columns },
+    } as unknown as InsertEvent<ObjectLiteral>);
+
+    expect(row.createdAt).toEqual(new Date('2031-09-15T06:00:00Z'));
   });
 });

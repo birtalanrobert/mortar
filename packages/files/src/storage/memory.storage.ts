@@ -1,3 +1,4 @@
+import { nowMs } from '@birtalanrobert/clock';
 import { NotFoundError } from '@birtalanrobert/http';
 import type { PresignedUpload, PutOptions, StoragePort, StoredObject } from './port';
 
@@ -112,7 +113,7 @@ export class MemoryStorage implements StoragePort {
     return {
       url: `memory://upload/${encodeURIComponent(key)}`,
       headers: options.contentType ? { 'content-type': options.contentType } : {},
-      expiresAt: new Date(Date.now() + expiresIn * 1000),
+      expiresAt: new Date(nowMs() + expiresIn * 1000),
     };
   }
 

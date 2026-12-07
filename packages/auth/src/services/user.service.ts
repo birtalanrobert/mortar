@@ -13,6 +13,7 @@ import {
 } from '../errors';
 import { isPlausibleEmail, normaliseEmail } from '../email';
 import { defaultPasswordHasher, type PasswordHasher } from '../password';
+import { now as currentTime, nowMs } from '@birtalanrobert/clock';
 
 export interface UserServiceOptions {
   hasher?: PasswordHasher;
@@ -74,7 +75,7 @@ export class UserService {
       passwordHash: input.password ? await this.hasher.hash(input.password) : null,
       displayName: input.displayName ?? null,
       locale: input.locale ?? null,
-      emailVerifiedAt: input.emailVerified ? new Date() : null,
+      emailVerifiedAt: input.emailVerified ? currentTime() : null,
       status: 'active' as UserStatus,
       failedLoginAttempts: 0,
       lockedUntil: null,
@@ -115,7 +116,7 @@ export class UserService {
       throw new InvalidCredentialsError();
     }
 
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
+    if (user.lockedUntil && user.lockedUntil > currentTime()) {
       throw new AccountLockedError(user.lockedUntil);
     }
 
@@ -138,14 +139,14 @@ export class UserService {
 
     user.failedLoginAttempts = 0;
     user.lockedUntil = null;
-    user.lastLoginAt = new Date();
+    user.lastLoginAt = currentTime();
     return em.save(this.entities.user, user);
   }
 
   private async recordFailure(user: BaseUser, em: EntityManager): Promise<void> {
     user.failedLoginAttempts += 1;
     if (user.failedLoginAttempts >= this.maxFailedAttempts) {
-      user.lockedUntil = new Date(Date.now() + this.lockDurationMs);
+      user.lockedUntil = new Date(nowMs() + this.lockDurationMs);
       user.failedLoginAttempts = 0;
     }
     await em.save(this.entities.user, user);
@@ -168,7 +169,7 @@ export class UserService {
     await this.manager(manager).update(
       this.entities.user,
       { id: userId },
-      { emailVerifiedAt: new Date() },
+      { emailVerifiedAt: currentTime() },
     );
   }
 
@@ -203,7 +204,7 @@ export class UserService {
           tenantId,
           status: options.status ?? 'active',
           invitedBy: options.invitedBy ?? null,
-          joinedAt: options.status === 'invited' ? null : new Date(),
+          joinedAt: options.status === 'invited' ? null : currentTime(),
         }),
       ));
 

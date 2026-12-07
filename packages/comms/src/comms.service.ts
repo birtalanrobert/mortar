@@ -1,3 +1,4 @@
+import { now, nowMs } from '@birtalanrobert/clock';
 import { resolveManager } from '@birtalanrobert/database';
 import { IsNull, type DataSource, type EntityManager } from 'typeorm';
 import { InboundAddress, type InboundAddressOptions } from './address';
@@ -226,7 +227,7 @@ export class CommsService {
           detail:
             `Attachments total ${Math.round(attached / 1024 / 1024)} MB, ` +
             `over the ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB limit.`,
-          settledAt: new Date(),
+          settledAt: now(),
         }),
       );
     }
@@ -279,7 +280,7 @@ export class CommsService {
                 : this.told(
                     `That address has refused ${stopped.failures} times. ${stopped.detail ?? ''}`.trim(),
                   ),
-            settledAt: new Date(),
+            settledAt: now(),
           }),
         );
       }
@@ -296,7 +297,7 @@ export class CommsService {
           heading: this.told(message.subject ?? null),
           state: 'failed',
           detail: `No ${message.channel} provider is configured.`,
-          settledAt: new Date(),
+          settledAt: now(),
         }),
       );
     }
@@ -337,7 +338,7 @@ export class CommsService {
           heading: this.told(message.subject ?? null),
           state: 'failed',
           detail: this.told(error instanceof Error ? error.message : String(error)),
-          settledAt: new Date(),
+          settledAt: now(),
         }),
       );
     }
@@ -387,7 +388,7 @@ export class CommsService {
           attachments: message.attachments.filter((file) => !file.inline).length,
           authentication: message.authentication ?? {},
         },
-        settledAt: new Date(),
+        settledAt: now(),
       }),
     );
 
@@ -416,7 +417,7 @@ export class CommsService {
 
     await repository.update(
       { id: log.id },
-      { state, detail: this.told(detail ?? null), settledAt: new Date() },
+      { state, detail: this.told(detail ?? null), settledAt: now() },
     );
 
     return repository.findOneOrFail({ where: { id: log.id } });
@@ -604,7 +605,7 @@ export class CommsService {
       .findOne({ where: { tenantId, channel, address: this.kept(address) } });
 
     if (!found) return null;
-    if (found.expiresAt && found.expiresAt.getTime() <= Date.now()) return null;
+    if (found.expiresAt && found.expiresAt.getTime() <= nowMs()) return null;
 
     return found;
   }

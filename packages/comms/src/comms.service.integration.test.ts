@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { createTestDataSource } from '@birtalanrobert/database';
 import type { DataSource } from 'typeorm';
 import { CommsService } from './comms.service';
@@ -483,6 +484,28 @@ describe('addresses that have said no', () => {
     await comms.allowAgain(TENANT, 'sms', '+40722000005');
 
     expect(await comms.suppressionFor(TENANT, 'sms', '+40722000005')).toBeNull();
+  });
+
+  describe('by the installed clock', () => {
+    afterEach(() => useTimeSource(systemTime));
+
+    it('lets a refusal lapse at its expiry and not a millisecond before', async () => {
+      const time = fixedTime('2031-06-02T10:00:00Z');
+      useTimeSource(time);
+      const comms = service();
+
+      let refusal: Suppression | undefined;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        refusal = await comms.recordRefusal(TENANT, 'sms', '+40722000006', 'unreachable');
+      }
+      const expiresAt = refusal!.expiresAt!;
+
+      time.set(expiresAt.getTime() - 1);
+      expect(await comms.suppressionFor(TENANT, 'sms', '+40722000006')).not.toBeNull();
+
+      time.set(expiresAt);
+      expect(await comms.suppressionFor(TENANT, 'sms', '+40722000006')).toBeNull();
+    });
   });
 });
 

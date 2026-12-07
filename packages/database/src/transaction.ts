@@ -12,6 +12,8 @@ import type { DataSource, EntityManager, QueryRunner } from 'typeorm';
  * to queries issued on another. All three are silent correctness failures.
  */
 interface TransactionScope {
+  /** The connection this transaction belongs to. */
+  readonly dataSource: DataSource;
   readonly manager: EntityManager;
   readonly queryRunner: QueryRunner;
   /** Nesting depth; > 0 means we are inside a savepoint, not a top-level tx. */
@@ -35,7 +37,36 @@ interface TransactionScope {
   readonly commitsHere: boolean;
 }
 
-const storage = new AsyncLocalStorage<TransactionScope>();
+/**
+ * The transactions in force, **one per connection**, and the innermost of them.
+ *
+ * A service may hold several connections — an application one, and beside it a
+ * platform one and a sweep one connecting as other roles. A transaction opened
+ * on one must never be handed to code that asked for another: the platform
+ * connection's read would otherwise run as the application role inside the
+ * application's transaction, and a savepoint meant for one connection would be
+ * taken on the other. So each connection resolves its own scope, and opening a
+ * transaction on a second connection inside the first's is a transaction of its
+ * own, committed or rolled back on its own.
+ */
+interface Ambient {
+  readonly scopes: ReadonlyMap<DataSource, TransactionScope>;
+  readonly innermost: TransactionScope;
+}
+
+const storage = new AsyncLocalStorage<Ambient>();
+
+/** The scope of `dataSource`'s transaction in force, if there is one. */
+function scopeOf(dataSource: DataSource): TransactionScope | undefined {
+  return storage.getStore()?.scopes.get(dataSource);
+}
+
+/** Runs `work` with `scope` in force for its connection, and innermost. */
+function enter<T>(scope: TransactionScope, work: () => T): T {
+  const scopes = new Map(storage.getStore()?.scopes);
+  scopes.set(scope.dataSource, scope);
+  return storage.run({ scopes, innermost: scope }, work);
+}
 
 /**
  * Work that joins every transaction committed while it is in force: called
@@ -62,19 +93,22 @@ export function joinCommits<T>(participant: CommitParticipant, work: () => T): T
   return participants.run([...(participants.getStore() ?? []), participant], work);
 }
 
-/** The active transaction's EntityManager, or undefined outside a transaction. */
-export function getTransactionManager(): EntityManager | undefined {
-  return storage.getStore()?.manager;
+/**
+ * The active transaction's EntityManager, or undefined outside a transaction.
+ * Given a connection, that connection's; otherwise the innermost one.
+ */
+export function getTransactionManager(dataSource?: DataSource): EntityManager | undefined {
+  return (dataSource ? scopeOf(dataSource) : storage.getStore()?.innermost)?.manager;
 }
 
-/** Whether a transaction is currently active. */
-export function isInTransaction(): boolean {
-  return storage.getStore() !== undefined;
+/** Whether a transaction is active — on this connection, if one is given. */
+export function isInTransaction(dataSource?: DataSource): boolean {
+  return (dataSource ? scopeOf(dataSource) : storage.getStore()?.innermost) !== undefined;
 }
 
-/** Current nesting depth; 0 outside a transaction. */
-export function transactionDepth(): number {
-  const scope = storage.getStore();
+/** Current nesting depth, on this connection if one is given; 0 outside a transaction. */
+export function transactionDepth(dataSource?: DataSource): number {
+  const scope = dataSource ? scopeOf(dataSource) : storage.getStore()?.innermost;
   return scope ? scope.depth + 1 : 0;
 }
 
@@ -87,7 +121,7 @@ export function transactionDepth(): number {
  * than something each package has to remember.
  */
 export function resolveManager(dataSource: DataSource): EntityManager {
-  return storage.getStore()?.manager ?? dataSource.manager;
+  return scopeOf(dataSource)?.manager ?? dataSource.manager;
 }
 
 export interface TransactionOptions {
@@ -124,7 +158,7 @@ export async function runInTransaction<T>(
   work: (manager: EntityManager) => Promise<T>,
   options: TransactionOptions = {},
 ): Promise<T> {
-  const existing = storage.getStore();
+  const existing = scopeOf(dataSource);
 
   if (existing && !options.independent) {
     return runInSavepoint(existing, work);
@@ -135,6 +169,7 @@ export async function runInTransaction<T>(
   await queryRunner.startTransaction(options.isolationLevel);
 
   const scope: TransactionScope = {
+    dataSource,
     manager: queryRunner.manager,
     queryRunner,
     depth: 0,
@@ -145,12 +180,12 @@ export async function runInTransaction<T>(
   try {
     if (options.onBegin) await options.onBegin(queryRunner);
 
-    const result = await storage.run(scope, () => work(queryRunner.manager));
+    const result = await enter(scope, () => work(queryRunner.manager));
     // Inside the transaction, as its last work: a participant that throws
     // rolls back everything with it.
     const onCommitted: Array<() => void> = [];
     for (const participant of participants.getStore() ?? []) {
-      const then = await storage.run(scope, () => participant(queryRunner.manager));
+      const then = await enter(scope, () => participant(queryRunner.manager));
       if (then) onCommitted.push(then);
     }
     await queryRunner.commitTransaction();
@@ -175,16 +210,21 @@ export async function runInTransaction<T>(
   }
 }
 
+let savepoints = 0;
+
 async function runInSavepoint<T>(
   parent: TransactionScope,
   work: (manager: EntityManager) => Promise<T>,
 ): Promise<T> {
   const { queryRunner } = parent;
-  const name = `mortar_sp_${parent.depth + 1}_${Date.now().toString(36)}`;
+  // Unique within the connection; the depth alone would repeat between siblings.
+  savepoints += 1;
+  const name = `mortar_sp_${parent.depth + 1}_${savepoints.toString(36)}`;
 
   await queryRunner.query(`SAVEPOINT "${name}"`);
 
   const scope: TransactionScope = {
+    dataSource: parent.dataSource,
     manager: parent.manager,
     queryRunner,
     depth: parent.depth + 1,
@@ -193,7 +233,7 @@ async function runInSavepoint<T>(
   };
 
   try {
-    const result = await storage.run(scope, () => work(parent.manager));
+    const result = await enter(scope, () => work(parent.manager));
     await queryRunner.query(`RELEASE SAVEPOINT "${name}"`);
     // Its work is now the parent's, and so are its callbacks: they run once,
     // after the transaction that actually commits, in the order registered.
@@ -224,7 +264,7 @@ async function runInSavepoint<T>(
  * function exists to prevent. Register it where that transaction is committed.
  */
 export async function afterCommit(callback: () => void | Promise<void>): Promise<void> {
-  const scope = storage.getStore();
+  const scope = storage.getStore()?.innermost;
   if (!scope) {
     await callback();
     return;
@@ -263,5 +303,15 @@ export async function bindTransactionManager<T>(
       'bindTransactionManager() requires a transactional EntityManager (one with a queryRunner).',
     );
   }
-  return storage.run({ manager, queryRunner, depth: 0, afterCommit: [], commitsHere: false }, work);
+  return enter(
+    {
+      dataSource: manager.connection,
+      manager,
+      queryRunner,
+      depth: 0,
+      afterCommit: [],
+      commitsHere: false,
+    },
+    work,
+  );
 }

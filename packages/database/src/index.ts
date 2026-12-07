@@ -37,9 +37,15 @@ export {
   DatabaseModule,
   DatabaseService,
   InjectDataSource,
+  InjectDatabase,
   MORTAR_DATA_SOURCE,
+  dataSourceToken,
+  databaseServiceToken,
   type DatabaseModuleOptions,
 } from './nest';
 export { TEST_DATABASE_URL, createTestDataSource, isTestDatabaseAvailable } from './testing';
 
 export { isSealed, openSecret, sealSecret, sealingKey, secretsMatch } from './sealed';
+export { CreatedAt, TimestampSubscriber, UpdatedAt } from './timestamps';
+export { TenantSecrets, type KeyWrapper, type TenantKey } from './tenant-secrets';
+export { deleteGuardSql, dropDeleteGuardSql } from './delete-guard';

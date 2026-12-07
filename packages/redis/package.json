@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/redis",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Redis connections, locks, caching and rate limiting",
   "license": "AGPL-3.0-only",
   "main": "./dist/index.js",
@@ -33,6 +33,7 @@
   },
   "type": "commonjs",
   "dependencies": {
+    "@birtalanrobert/clock": "workspace:^",
     "@birtalanrobert/config": "workspace:^",
     "@birtalanrobert/context": "workspace:^",
     "@birtalanrobert/observability": "workspace:^"

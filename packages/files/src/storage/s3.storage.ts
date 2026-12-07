@@ -10,6 +10,7 @@ import {
   type S3ClientConfig,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { nowMs } from '@birtalanrobert/clock';
 import { NotFoundError } from '@birtalanrobert/http';
 import { safeFilename } from './keys';
 import type { PresignedUpload, PutOptions, StoragePort, StoredObject } from './port';
@@ -209,7 +210,7 @@ export class S3Storage implements StoragePort {
     const contentDisposition = disposition(options.filename);
     if (contentDisposition) headers['content-disposition'] = contentDisposition;
 
-    return { url, headers, expiresAt: new Date(Date.now() + expiresIn * 1000) };
+    return { url, headers, expiresAt: new Date(nowMs() + expiresIn * 1000) };
   }
 
   async presignDownload(

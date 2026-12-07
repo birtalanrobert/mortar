@@ -8,6 +8,7 @@ import {
 import { connectionReady } from './connection-ready';
 import type { JobDefinition } from './job';
 import { detachContext, runWithJobContext, type WithContext } from './propagation';
+import { monotonicMs } from '@birtalanrobert/clock';
 
 export type JobHandler<TPayload> = (payload: TPayload, job: Job) => Promise<void>;
 
@@ -140,31 +141,31 @@ export class JobWorkers {
     }
 
     const { payload, context } = detachContext(job.data as WithContext<object>);
-    const startedAt = Date.now();
+    const startedAt = monotonicMs();
 
     return runWithJobContext(context, job.name, async () => {
       this.logger.debug('job started', { queue: queueName, job: job.name, jobId: job.id });
       try {
         await (handler as JobHandler<object>)(payload, job);
-        this.record(queueName, job, 'completed', Date.now() - startedAt);
+        this.record(queueName, job, 'completed', monotonicMs() - startedAt);
         this.logger.info('job completed', {
           queue: queueName,
           job: job.name,
           jobId: job.id,
-          durationMs: Date.now() - startedAt,
+          durationMs: monotonicMs() - startedAt,
         });
       } catch (thrown) {
         // A handler throwing a string would otherwise reach BullMQ's retry
         // logic without a stack, making the failure undiagnosable.
         const error = thrown instanceof Error ? thrown : new Error(String(thrown));
-        this.record(queueName, job, 'failed', Date.now() - startedAt);
+        this.record(queueName, job, 'failed', monotonicMs() - startedAt);
         this.logger.warn('job failed', {
           queue: queueName,
           job: job.name,
           jobId: job.id,
           attempt: job.attemptsMade + 1,
           maxAttempts: job.opts.attempts ?? 1,
-          durationMs: Date.now() - startedAt,
+          durationMs: monotonicMs() - startedAt,
           error: error.message,
         });
         throw error;

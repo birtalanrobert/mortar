@@ -126,6 +126,70 @@ the Docker Postgres, applying the real migrations rather than `synchronize` —
 indexes, partial indexes and check constraints are usually the part worth
 testing, and `synchronize` skips half of them.
 
+## Row times
+
+`@CreatedAt()` and `@UpdatedAt()` replace TypeORM's `@CreateDateColumn` and
+`@UpdateDateColumn`, and `BaseEntity` uses them. TypeORM's left the time to the
+database — `DEFAULT now()` on insert, `CURRENT_TIMESTAMP` appended to every
+update — so a row was dated by PostgreSQL's clock while everything else was
+dated by the process's. These are filled from `now()` in
+`@birtalanrobert/clock` by `TimestampSubscriber`, on every insert and update the
+ORM makes, query-builder ones included. A creation time the caller sets is kept.
+
+The subscriber is registered by `buildDataSourceOptions`, so every data source
+built by this package has it; one built some other way needs
+`subscribers: [TimestampSubscriber]`. The columns keep `DEFAULT now()`, so a row
+written outside the ORM still gets a time.
+
+## More than one connection
+
+A service may need to act as another database role now and then: a platform
+connection that reads across tenants for the few operations that may, a sweep
+connection that alone may delete from append-only tables.
+
+```ts
+import { DatabaseModule, InjectDataSource } from '@birtalanrobert/database';
+
+DatabaseModule.forRootAsync({ /* the application connection */ });
+DatabaseModule.forConnectionAsync('platform', { /* … */ });
+DatabaseModule.forConnectionAsync('sweep', { /* … */ });
+
+constructor(@InjectDataSource('platform') private readonly platform: DataSource) {}
+```
+
+**Each connection has its own transaction context.** `resolveManager(platform)`
+inside the application's transaction returns the platform connection's own
+manager, never the application's; `runInTransaction(platform, …)` there opens a
+transaction of the platform connection's own, committed or rolled back on its
+own. A named connection never runs migrations unless told to.
+
+## Secrets that belong to one tenant
+
+`TenantSecrets` seals a value with a key that belongs to one tenant: a key per
+tenant, wrapped by one master key — `files`' `LocalMasterKey`, or a key
+management service behind the same three members — and sealed with
+`sealSecret`. A value opens only with its tenant's key and only as that tenant's,
+so a defect that hands one tenant's credential to another's code path gets an
+error rather than a working credential.
+
+```ts
+import { TenantSecrets } from '@birtalanrobert/database';
+
+const secrets = new TenantSecrets(masterKey);
+const key = await secrets.createKey(tenantId); // store with the tenant
+const sealed = await secrets.seal(key, restrictedKey);
+const plain = await secrets.open(key, sealed);
+```
+
+## Refusing deletion
+
+`deleteGuardSql(table, { exceptRole })` makes a table refuse `DELETE` from
+every role but one — the role that runs retention sweeps — including through a
+cascade. It is the stronger half of append-only, used by
+`appendOnlySql`'s `refuseDelete` in `@birtalanrobert/workflow` and by
+`auditDeleteGuardSql` in `@birtalanrobert/audit`. `TRUNCATE` is governed by
+privilege instead: grant it to no role that serves requests.
+
 ## Base entity and column helpers
 
 `BaseEntity` gives `id`, `createdAt` and `updatedAt`. `JSON_COLUMN` and
