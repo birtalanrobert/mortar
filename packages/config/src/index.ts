@@ -7,6 +7,7 @@ export {
   envEnum,
   envInt,
   envList,
+  envListenPort,
   envNumber,
   envPort,
   envSecret,

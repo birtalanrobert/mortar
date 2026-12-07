@@ -4,6 +4,16 @@ Each package carries its own version. A release publishes only the packages
 whose version is not yet on the registry; `pnpm release` asks npm and skips the
 rest.
 
+## config 1.4.0
+
+### Added
+
+- **`envListenPort`**, a port to listen on where `0` asks the operating system
+  for a free one. `envPort` still refuses `0`: a service other things connect
+  to must be where they look. This is for a program that reports the address it
+  got, such as an emulator or a local agent a test suite starts beside a copy
+  already running on the fixed port.
+
 ## clock 1.2.0
 
 ### Added

@@ -48,6 +48,17 @@ export const envInt = (defaultValue?: number) =>
 export const envPort = (defaultValue?: number) =>
   envInt(defaultValue).pipe(z.number().int().min(1).max(65535));
 
+/**
+ * A port to listen on, where `0` asks the operating system for a free one.
+ *
+ * Not `envPort`, which refuses `0` because a service that other things connect
+ * to must be where they look for it. This is for a program that reports the
+ * address it got, such as an emulator or a local agent started by a test suite
+ * that must never collide with a copy already running on the fixed port.
+ */
+export const envListenPort = (defaultValue?: number) =>
+  envInt(defaultValue).pipe(z.number().int().min(0).max(65535));
+
 /** A number, integer or otherwise. */
 export const envNumber = (defaultValue?: number) =>
   z

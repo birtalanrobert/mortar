@@ -112,3 +112,9 @@ where it is written rather than at boot: the schema it used to build
 substituted the default and then failed its own `min(1)`, so a variable
 documented as optional took every page down the first time somebody actually
 left it unset.
+
+**`envPort` refuses `0`; `envListenPort` accepts it.** A service other things
+connect to must be on the port they look for, so `0` there is a mistake. A
+program that reports the address it got, such as an emulator or a local agent
+that a test suite starts beside a copy already running, asks for `0` and is
+given a free port by the operating system.

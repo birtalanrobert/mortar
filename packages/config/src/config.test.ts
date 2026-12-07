@@ -8,6 +8,7 @@ import {
   envEnum,
   envInt,
   envList,
+  envListenPort,
   envPort,
   envSecret,
   envString,
@@ -74,6 +75,14 @@ describe('envInt and envPort', () => {
     expect(loadConfig({ schema, source: { PORT: '3700' } }).PORT).toBe(3700);
     expect(() => loadConfig({ schema, source: { PORT: '70000' } })).toThrow();
     expect(() => loadConfig({ schema, source: { PORT: '0' } })).toThrow();
+  });
+
+  it('lets a listening port be 0, which asks the operating system for a free one', () => {
+    const schema = z.object({ PORT: envListenPort(4817) });
+    expect(loadConfig({ schema, source: {} }).PORT).toBe(4817);
+    expect(loadConfig({ schema, source: { PORT: '0' } }).PORT).toBe(0);
+    expect(() => loadConfig({ schema, source: { PORT: '-1' } })).toThrow();
+    expect(() => loadConfig({ schema, source: { PORT: '65536' } })).toThrow();
   });
 });
 
