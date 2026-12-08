@@ -4,6 +4,16 @@ Each package carries its own version. A release publishes only the packages
 whose version is not yet on the registry; `pnpm release` asks npm and skips the
 rest.
 
+## config 1.5.0
+
+### Added
+
+- **`envOptionalSecret`**, a secret that may not be configured yet: unset or
+  empty reads as absent, and a set value is held to `envSecret`'s length. An
+  example configuration lists every secret with an empty value, and
+  `envSecret().optional()` refused that empty value, stopping a product at
+  start over a feature nobody had switched on.
+
 ## config 1.4.0
 
 ### Added

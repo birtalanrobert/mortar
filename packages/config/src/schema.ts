@@ -173,6 +173,19 @@ export const envSecret = (minLength = 32) =>
     .string()
     .min(minLength, `must be at least ${minLength} characters — short secrets are not secrets`);
 
+/**
+ * A secret that may not be configured yet: unset **or empty** means absent,
+ * and the feature that needs it says it is not configured. Set, it is held to
+ * `envSecret`'s length.
+ *
+ * Empty is the point. An example configuration lists every secret with an
+ * empty value, so a copied file has the key and no value; `envSecret().optional()`
+ * accepts a missing key and refuses that empty one, and the product stops at
+ * start over a feature nobody has switched on.
+ */
+export const envOptionalSecret = (minLength = 32) =>
+  z.preprocess((value) => (value === '' ? undefined : value), envSecret(minLength).optional());
+
 /** The variables essentially every service needs. */
 export const baseEnvSchema = z.object({
   NODE_ENV: envEnum(['development', 'test', 'production'], 'development'),

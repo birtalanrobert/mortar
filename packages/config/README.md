@@ -118,3 +118,8 @@ connect to must be on the port they look for, so `0` there is a mistake. A
 program that reports the address it got, such as an emulator or a local agent
 that a test suite starts beside a copy already running, asks for `0` and is
 given a free port by the operating system.
+
+**`envSecret` is required; `envOptionalSecret` may be absent.** An example
+configuration lists each secret with an empty value, so a copied file holds the
+key and no value. `envOptionalSecret` reads that, and an unset key, as not
+configured, and still refuses a value too short to be a secret.

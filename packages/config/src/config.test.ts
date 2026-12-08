@@ -9,6 +9,7 @@ import {
   envInt,
   envList,
   envListenPort,
+  envOptionalSecret,
   envPort,
   envSecret,
   envString,
@@ -355,5 +356,22 @@ describe('keys that are not called secrets', () => {
     expect(redactConfig({ KEYCLOAK_URL: 'https://id.example' }).KEYCLOAK_URL).toBe(
       'https://id.example',
     );
+  });
+});
+
+describe('envOptionalSecret', () => {
+  const schema = z.object({ KEY: envOptionalSecret(32) });
+
+  it('reads an unset key as not configured', () => {
+    expect(loadConfig({ schema, source: {} }).KEY).toBeUndefined();
+  });
+
+  it('reads an empty key, as a copied example file has it, as not configured', () => {
+    expect(loadConfig({ schema, source: { KEY: '' } }).KEY).toBeUndefined();
+  });
+
+  it('holds a configured key to the length of a secret', () => {
+    expect(loadConfig({ schema, source: { KEY: 'x'.repeat(32) } }).KEY).toBe('x'.repeat(32));
+    expect(() => loadConfig({ schema, source: { KEY: 'short' } })).toThrow(ConfigValidationError);
   });
 });
