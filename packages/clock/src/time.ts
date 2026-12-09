@@ -50,6 +50,11 @@ export interface OffsetTimeOptions {
    * call — so that whatever the product controls the offset with can change it
    * while the process runs. It must answer synchronously; a product that keeps
    * the offset somewhere slow refreshes a cached copy on its own schedule.
+   *
+   * **Whatever changes it calls `announceTimeMoved()` afterwards.** Only the
+   * product knows when its offset changed, and work armed for a moment on the
+   * old time — a scheduled task's next interval — waits in real time until it
+   * is told.
    */
   readonly offsetMs: () => number;
   /**
@@ -80,19 +85,78 @@ export const systemTime: TimeSource = Object.freeze({
 });
 
 const SLOT = Symbol.for('@birtalanrobert/clock/time-source');
+const MOVED = Symbol.for('@birtalanrobert/clock/time-moved');
+
+/** Told that the time moved other than by passing: see `onTimeMoved`. */
+export type TimeMovedListener = () => void;
 
 interface Slot {
   [SLOT]?: TimeSource;
+  [MOVED]?: Set<TimeMovedListener>;
 }
 
 /**
  * Installs the source every package in this process reads from.
  *
  * Called once at boot, or by a test before it runs. Installing `systemTime`
- * puts things back.
+ * puts things back. Announces that the time moved, since the new source may
+ * answer anything.
  */
 export function useTimeSource(source: TimeSource): void {
   (globalThis as Slot)[SLOT] = source;
+  announceTimeMoved();
+}
+
+function movedListeners(): Set<TimeMovedListener> {
+  const slot = globalThis as Slot;
+  slot[MOVED] ??= new Set();
+  return slot[MOVED];
+}
+
+/**
+ * Calls `listener` whenever the time moves other than by passing: a test sets
+ * or advances its clock, another source is installed, or a product moves its
+ * offset clock. Answers a function that stops the calls.
+ *
+ * **Why it exists.** Work that waits for a moment — a scheduled task armed for
+ * the next interval's start — waits with a timer, and timers run in real time.
+ * Move the clock forward a day and that timer still has its real hours to go:
+ * the day's tasks would run a real day later, which is no use to a test or to
+ * a person advancing a local clock to watch a day's work happen. A listener
+ * re-arms such work at once. Work that polls (a window scanner) catches up
+ * anyway and listens only to do it sooner.
+ *
+ * Kept on `globalThis` beside the source, so a listener registered through one
+ * copy of this package hears a move announced through another.
+ */
+export function onTimeMoved(listener: TimeMovedListener): () => void {
+  movedListeners().add(listener);
+  return () => {
+    movedListeners().delete(listener);
+  };
+}
+
+/**
+ * Tells every listener that the time moved. `useTimeSource` and `fixedTime`
+ * call it themselves; a product moving an offset clock calls it after changing
+ * the offset.
+ *
+ * Every listener is called even if one throws; then the failure is thrown, so
+ * that whoever moved the time hears it.
+ */
+export function announceTimeMoved(): void {
+  const failures: unknown[] = [];
+  for (const listener of [...movedListeners()]) {
+    try {
+      listener();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(failures, `${failures.length} listeners failed when the time moved`);
+  }
 }
 
 /** The source currently installed: `systemTime` until something else is. */
@@ -135,7 +199,10 @@ export function monotonicMs(): number {
   return performance.now();
 }
 
-/** A clock that stands still until it is told to move. For tests. */
+/**
+ * A clock that stands still until it is told to move. For tests. Each move is
+ * announced (`onTimeMoved`), so work armed on the old time follows it.
+ */
 export function fixedTime(at: Date | number | string): FixedTime {
   let current = instantOf(at);
 
@@ -143,9 +210,11 @@ export function fixedTime(at: Date | number | string): FixedTime {
     now: () => new Date(current),
     set: (next) => {
       current = instantOf(next);
+      announceTimeMoved();
     },
     advance: (ms) => {
       current += ms;
+      announceTimeMoved();
     },
   };
 }

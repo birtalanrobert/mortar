@@ -123,3 +123,8 @@ given a free port by the operating system.
 configuration lists each secret with an empty value, so a copied file holds the
 key and no value. `envOptionalSecret` reads that, and an unset key, as not
 configured, and still refuses a value too short to be a secret.
+
+**`envUrl` is required; `envOptionalUrl` may be absent.** The same for an
+address: the address of a system a deployment may do without, which the
+example configuration lists with its local value and a deployment leaves empty.
+Unset or empty is not configured; anything else must be a URL.

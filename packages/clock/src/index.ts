@@ -63,6 +63,7 @@ export {
 
 export {
   OffsetTimeInProductionError,
+  announceTimeMoved,
   currentTimeSource,
   fixedTime,
   monotonicMs,
@@ -70,10 +71,12 @@ export {
   nowMs,
   nowSeconds,
   offsetTime,
+  onTimeMoved,
   realNowMs,
   systemTime,
   useTimeSource,
   type FixedTime,
   type OffsetTimeOptions,
+  type TimeMovedListener,
   type TimeSource,
 } from './time';

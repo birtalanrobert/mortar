@@ -76,6 +76,12 @@ constructor(private readonly queues: JobQueues) {}
 await this.queues.enqueue(sendReminder, { reminderId, tenantId });
 ```
 
+`schedule(definition, payload, runAt)` enqueues for a later moment. The delay
+is worked out on the process's clock and then **waited in real time by Redis**:
+a clock moved forward after the job was scheduled does not bring it forward.
+Work that must follow the product's clock — a reminder, an expiry, a day's
+close — is found by the scanner below, which follows it.
+
 ## Handling
 
 ```ts
@@ -116,6 +122,17 @@ later finds it taken; and a run still going when the next interval starts is not
 joined by a second. Keep the callback short — it enqueues rather than doing the
 work.
 
+**A clock that moves is followed at once.** The timer for the next interval
+runs in real time, so a test or a local clock moved forward a day would leave
+the day's tasks waiting a real day. The scheduler listens for the clock's
+announcement (`onTimeMoved` in `@birtalanrobert/clock`; a fixed clock announces
+its own moves, and a product moving an offset clock calls `announceTimeMoved`):
+a task whose next interval has begun runs at once, and every other is armed
+again from the new time. It runs **once, for the interval the clock landed
+in**, not once for each interval it jumped over — a sweep run for now covers
+what the skipped ones would have done. Work that must happen for every moment
+the clock passed is the scanner's.
+
 `stop()` answers once the runs under way have finished, and `JobsModule` awaits
 it before the application's connections close, so a shutdown never closes the
 database under a run. A task whose run could outlast a shutdown's patience
@@ -135,6 +152,8 @@ moving, which a scheduled timer does not.
 its last window ended; when the clock has moved past it — a test or local clock
 moved on, or a process that slept through several intervals — the next window
 starts there, so everything due in between fires once, late rather than never.
+A running scanner also scans as soon as the clock announces a move, rather than
+an interval later.
 Its duplicate claims are kept by Redis in real time, and the
 `scanner_last_success_timestamp_ms` gauge is real time too, because monitoring
 compares it with its own clock. Everything else reads `now()` from

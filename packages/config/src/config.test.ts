@@ -10,6 +10,7 @@ import {
   envList,
   envListenPort,
   envOptionalSecret,
+  envOptionalUrl,
   envPort,
   envSecret,
   envString,
@@ -373,5 +374,26 @@ describe('envOptionalSecret', () => {
   it('holds a configured key to the length of a secret', () => {
     expect(loadConfig({ schema, source: { KEY: 'x'.repeat(32) } }).KEY).toBe('x'.repeat(32));
     expect(() => loadConfig({ schema, source: { KEY: 'short' } })).toThrow(ConfigValidationError);
+  });
+});
+
+describe('envOptionalUrl', () => {
+  const schema = z.object({ ADDRESS: envOptionalUrl() });
+
+  it('reads an unset key as not configured', () => {
+    expect(loadConfig({ schema, source: {} }).ADDRESS).toBeUndefined();
+  });
+
+  it('reads an empty key, as a copied example file has it, as not configured', () => {
+    expect(loadConfig({ schema, source: { ADDRESS: '' } }).ADDRESS).toBeUndefined();
+  });
+
+  it('holds a configured key to being an address', () => {
+    expect(loadConfig({ schema, source: { ADDRESS: 'http://127.0.0.1:4817/clock' } }).ADDRESS).toBe(
+      'http://127.0.0.1:4817/clock',
+    );
+    expect(() => loadConfig({ schema, source: { ADDRESS: 'not an address' } })).toThrow(
+      ConfigValidationError,
+    );
   });
 });

@@ -1,7 +1,7 @@
 import { createNoopLogger, type Logger } from '@birtalanrobert/observability';
 import type { RedisLocks } from '@birtalanrobert/redis';
 import { runInChildContext } from '@birtalanrobert/context';
-import { monotonicMs, nowMs } from '@birtalanrobert/clock';
+import { monotonicMs, nowMs, onTimeMoved } from '@birtalanrobert/clock';
 
 export interface ScheduledTask {
   /** Identifies the task in logs and in its lock. */
@@ -50,13 +50,26 @@ export interface TaskSchedulerOptions {
  * stopped two runs happening at the same moment, which is the other thing it
  * still does: a run still going when the next interval starts is not joined by
  * a second.
+ *
+ * **A clock that moves is followed at once.** The timer for the next interval
+ * runs in real time, so a test or a local clock moved forward a day would
+ * leave the day's tasks waiting a real day. The scheduler listens for the
+ * clock's announcement (`onTimeMoved`): a task whose next interval has now
+ * begun runs at once, and every other is armed again from the new time. It
+ * runs once, for the interval the clock landed in, not once for each interval
+ * jumped over — a sweep or a check run for now covers what the skipped ones
+ * would have done; work that must happen for every moment it passed is a
+ * window scanner's.
  */
 export class TaskScheduler {
   private readonly timers = new Map<string, NodeJS.Timeout>();
+  /** Each task's way to be armed again or run at once, for when the clock moves. */
+  private readonly armed = new Map<string, { next: number; arm: () => void; start: () => void }>();
   /** Each task's ticks under way, so a stop can wait for them. */
   private readonly running = new Map<string, Set<Promise<void>>>();
   private readonly logger: Logger;
   private readonly now: () => number;
+  private stopListening?: () => void;
 
   constructor(
     private readonly locks: RedisLocks,
@@ -138,6 +151,7 @@ export class TaskScheduler {
     };
 
     const arm = (): void => {
+      clearTimeout(this.timers.get(task.name));
       const now = this.now();
       const next = (Math.floor(now / task.intervalMs) + 1) * task.intervalMs;
       const timer = setTimeout(() => {
@@ -146,11 +160,29 @@ export class TaskScheduler {
       }, next - now);
       timer.unref?.();
       this.timers.set(task.name, timer);
+      this.armed.set(task.name, { next, arm, start });
     };
 
+    this.listenForMoves();
     arm();
     if (task.runOnStart) start();
     return this;
+  }
+
+  /**
+   * Follows the clock when it moves other than by passing (see the class).
+   * Moved past a task's next interval, the task is armed for the one after and
+   * runs now; otherwise it is armed again from the new time, which after a
+   * move backwards is later than the timer it had.
+   */
+  private listenForMoves(): void {
+    this.stopListening ??= onTimeMoved(() => {
+      const now = this.now();
+      for (const { next, arm, start } of [...this.armed.values()]) {
+        arm();
+        if (now >= next) start();
+      }
+    });
   }
 
   private async execute(task: ScheduledTask): Promise<void> {
@@ -191,6 +223,11 @@ export class TaskScheduler {
     for (const each of names) {
       clearTimeout(this.timers.get(each));
       this.timers.delete(each);
+      this.armed.delete(each);
+    }
+    if (this.armed.size === 0) {
+      this.stopListening?.();
+      this.stopListening = undefined;
     }
     await Promise.all(names.flatMap((each) => [...(this.running.get(each) ?? [])]));
   }

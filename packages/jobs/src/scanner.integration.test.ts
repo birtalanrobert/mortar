@@ -131,6 +131,38 @@ describe('a clock that is fixed, and then jumps', () => {
     expect(sent).toHaveLength(5);
   });
 
+  it('scans as soon as a running scanner’s clock moves, not an interval later', async () => {
+    const time = fixedTime(start);
+    useTimeSource(time);
+    const sent: string[] = [];
+    // An interval of an hour: without the clock's announcement, the day it
+    // jumped would be found only when the next pass came round.
+    const subject = scanner(
+      [
+        { id: 'noon', dueAt: at(12 * 60 * MINUTE), kind: '2h' },
+        { id: 'tomorrow', dueAt: at(DAY + 12 * 60 * MINUTE), kind: '2h' },
+      ],
+      sent,
+      { intervalMs: 60 * MINUTE, windowMs: 2 * 60 * MINUTE },
+    );
+
+    subject.start();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(sent).toEqual([]);
+
+      time.advance(DAY);
+      await expect.poll(() => sent, { timeout: 2000 }).toEqual(['noon:2h']);
+    } finally {
+      await subject.stop();
+    }
+
+    // Stopped, it no longer listens: tomorrow's item waits for a scan.
+    time.advance(DAY);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sent).toEqual(['noon:2h']);
+  });
+
   it('catches up again after a query that failed, rather than losing the stretch', async () => {
     const time = fixedTime(start);
     useTimeSource(time);

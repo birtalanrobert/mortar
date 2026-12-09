@@ -79,6 +79,28 @@ TimeModule.forRootAsync({ inject: [CONFIG], useFactory: (config) => sourceFrom(c
 someone can move is a test instrument; in production it would be a way to
 expire every session and send every reminder at once.
 
+### When the time moves
+
+Work that waits for a moment waits with a timer, and timers run in real time.
+Move the clock forward a day and a task armed for the next interval's start
+still has its real hours to go. So a move is announced, and whatever waits
+listens:
+
+```ts
+import { announceTimeMoved, onTimeMoved } from '@birtalanrobert/clock';
+
+const stop = onTimeMoved(() => rearm()); // `jobs` does this for its scheduler and scanner
+
+offset += 24 * 60 * 60 * 1000;
+announceTimeMoved(); // whoever moves an offset clock says so
+```
+
+`useTimeSource` and a fixed clock's `set` and `advance` announce by
+themselves. An offset clock cannot: only the product knows when its offset
+changed, so the product calls `announceTimeMoved()` after changing it. Every
+listener is called even if one throws, and then the failure is thrown to
+whoever moved the time. The listeners live on `globalThis` beside the source.
+
 The source lives on `globalThis` under a registered symbol, so two copies of
 this package in one dependency tree read the same one.
 

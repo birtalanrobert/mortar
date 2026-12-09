@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   OffsetTimeInProductionError,
+  announceTimeMoved,
   currentTimeSource,
   fixedTime,
   monotonicMs,
@@ -8,6 +9,7 @@ import {
   nowMs,
   nowSeconds,
   offsetTime,
+  onTimeMoved,
   realNowMs,
   systemTime,
   useTimeSource,
@@ -101,6 +103,95 @@ describe('offsetTime', () => {
     expect(() => offsetTime({ offsetMs: () => 0, production: true })).toThrow(
       OffsetTimeInProductionError,
     );
+  });
+});
+
+describe('announcing that the time moved', () => {
+  const stops: Array<() => void> = [];
+  const listen = (listener: () => void) => {
+    stops.push(onTimeMoved(listener));
+  };
+
+  afterEach(() => {
+    for (const stop of stops.splice(0)) stop();
+  });
+
+  it('tells a listener when a fixed clock is set or advanced, after it has moved', () => {
+    const time = fixedTime('2030-01-01T00:00:00Z');
+    useTimeSource(time);
+    const heard: string[] = [];
+    listen(() => heard.push(now().toISOString()));
+
+    time.advance(24 * 60 * 60 * 1000);
+    time.set('2030-03-01T00:00:00Z');
+
+    expect(heard).toEqual(['2030-01-02T00:00:00.000Z', '2030-03-01T00:00:00.000Z']);
+  });
+
+  it('tells a listener when another source is installed', () => {
+    const heard = vi.fn();
+    listen(heard);
+
+    useTimeSource(fixedTime('2030-01-01T00:00:00Z'));
+
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('is announced by whoever moves an offset clock, which only the product can know', () => {
+    let offset = 0;
+    useTimeSource(offsetTime({ offsetMs: () => offset, production: false }));
+    const heard = vi.fn();
+    listen(heard);
+
+    offset = 60_000;
+    expect(heard).not.toHaveBeenCalled();
+
+    announceTimeMoved();
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops telling a listener that has stopped listening', () => {
+    const heard = vi.fn();
+    const stop = onTimeMoved(heard);
+    stop();
+
+    announceTimeMoved();
+
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('reaches every listener even when one throws, and then throws what it threw', () => {
+    const after = vi.fn();
+    listen(() => {
+      throw new Error('a listener failed');
+    });
+    listen(after);
+
+    expect(() => announceTimeMoved()).toThrow('a listener failed');
+    expect(after).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws every failure together when several listeners throw', () => {
+    listen(() => {
+      throw new Error('first');
+    });
+    listen(() => {
+      throw new Error('second');
+    });
+
+    expect(() => announceTimeMoved()).toThrow(AggregateError);
+  });
+
+  it('keeps its listeners beside the source, so a second copy of this package reaches them', () => {
+    const heard = vi.fn();
+    listen(heard);
+
+    const listeners = (globalThis as Record<symbol, Set<() => void> | undefined>)[
+      Symbol.for('@birtalanrobert/clock/time-moved')
+    ];
+    for (const listener of listeners ?? []) listener();
+
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 });
 

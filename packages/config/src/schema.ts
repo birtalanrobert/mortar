@@ -129,6 +129,19 @@ export const envUrl = (defaultValue?: string) =>
     .url()
     .default(defaultValue as string);
 
+/**
+ * The address of something that may not be configured: unset **or empty**
+ * means absent, and the feature that talks to it says it is not connected. Set,
+ * it must be a URL.
+ *
+ * The same reasoning as `envOptionalSecret`: an example configuration lists
+ * every address, and a deployment that does without a system leaves its line
+ * empty. `envUrl().optional()` refuses that empty value and stops the product
+ * at start over a system nobody connected.
+ */
+export const envOptionalUrl = () =>
+  z.preprocess((value) => (value === '' ? undefined : value), z.string().url().optional());
+
 /** One of a fixed set of values. */
 export const envEnum = <T extends readonly [string, ...string[]]>(
   values: T,

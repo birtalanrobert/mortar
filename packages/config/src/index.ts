@@ -10,6 +10,7 @@ export {
   envListenPort,
   envNumber,
   envOptionalSecret,
+  envOptionalUrl,
   envPort,
   envSecret,
   envString,

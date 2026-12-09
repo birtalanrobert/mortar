@@ -4,6 +4,45 @@ Each package carries its own version. A release publishes only the packages
 whose version is not yet on the registry; `pnpm release` asks npm and skips the
 rest.
 
+## clock 1.3.0
+
+### Added
+
+- **The time moving is announced.** `onTimeMoved(listener)` is told whenever
+  the time moves other than by passing, and answers a function that stops it;
+  `announceTimeMoved()` tells every listener. `useTimeSource` and a fixed
+  clock's `set` and `advance` announce by themselves; a product moving an offset
+  clock calls `announceTimeMoved()` after changing the offset. Listeners live on
+  `globalThis` beside the source, so two copies of this package hear each other.
+  Timers run in real time, so work armed for a moment on the old time had no
+  way to know the clock had moved.
+
+## jobs 1.6.0
+
+### Changed
+
+- **`TaskScheduler` follows a moved clock at once.** A task whose next interval
+  has begun on the moved clock runs at once, once, for the interval the clock
+  landed in; every other task is armed again from the new time, which after a
+  move backwards no longer runs an interval early. Before this, a clock moved
+  forward a day left the day's tasks waiting a real day for their timers.
+- **`WindowScanner` scans as soon as the clock moves**, rather than at its next
+  pass, when it is running.
+
+### Documented
+
+- `schedule(…, runAt)` waits in real time, in Redis: a clock moved after the job
+  was scheduled does not bring it forward.
+
+## config 1.6.0
+
+### Added
+
+- **`envOptionalUrl`**, the address of a system that may not be configured:
+  unset or empty reads as absent, and a set value must be a URL. An example
+  configuration lists every address, and `envUrl().optional()` refused the empty
+  value of a deployment that does without that system.
+
 ## config 1.5.0
 
 ### Added

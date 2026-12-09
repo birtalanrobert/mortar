@@ -1,4 +1,4 @@
-import { monotonicMs, now as currentTime, realNowMs } from '@birtalanrobert/clock';
+import { monotonicMs, now as currentTime, onTimeMoved, realNowMs } from '@birtalanrobert/clock';
 import {
   createNoopLogger,
   createNoopMetrics,
@@ -85,6 +85,7 @@ export interface ScanResult {
  */
 export class WindowScanner<TItem> {
   private timer?: NodeJS.Timeout;
+  private stopListening?: () => void;
   private running = false;
   private readonly logger: Logger;
   private readonly dedupeTtlMs: number;
@@ -253,11 +254,20 @@ export class WindowScanner<TItem> {
     this.timer = setInterval(() => void tick(), this.options.intervalMs);
     // Never hold the process open on the scanner's account.
     this.timer.unref?.();
+    /*
+     * A moved clock is caught up on at the next pass anyway (`performScan`);
+     * scanning as soon as it moves means a test or a person who advanced the
+     * clock sees the day's work at once rather than an interval later. A pass
+     * already under way holds the lock, and this one returns empty.
+     */
+    this.stopListening = onTimeMoved(() => void tick());
     void tick();
   }
 
   async stop(): Promise<void> {
     this.running = false;
+    this.stopListening?.();
+    this.stopListening = undefined;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = undefined;

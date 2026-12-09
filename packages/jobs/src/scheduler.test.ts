@@ -1,3 +1,4 @@
+import { announceTimeMoved, offsetTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskScheduler } from './scheduler';
 import type { AcquiredLock, RedisLocks } from '@birtalanrobert/redis';
@@ -261,6 +262,100 @@ describe('TaskScheduler across a fleet', () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  describe('when the clock moves other than by passing', () => {
+    const DAY = 24 * 60 * MINUTE;
+    let offset = 0;
+
+    beforeEach(() => {
+      offset = 0;
+      // A local clock: the machine's (faked here) plus an offset the product moves.
+      useTimeSource(offsetTime({ offsetMs: () => offset, production: false }));
+    });
+
+    afterEach(() => {
+      useTimeSource(systemTime);
+    });
+
+    const move = (ms: number) => {
+      offset += ms;
+      announceTimeMoved();
+    };
+
+    it('runs a daily task at once when moved past its next day, and once only', async () => {
+      const run = vi.fn().mockResolvedValue(undefined);
+      replica(memoryLocks()).register({ name: 'sweep', intervalMs: DAY, run });
+
+      move(DAY);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(run).toHaveBeenCalledTimes(1);
+
+      // Three days at once: one run, for the day the clock landed in.
+      move(3 * DAY);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(run).toHaveBeenCalledTimes(2);
+
+      // And nothing more until the next day's start on the moved clock: from
+      // 12:00:25, eleven hours, fifty-nine minutes and thirty-five seconds.
+      const toMidnight = DAY - (12 * 60 * MINUTE + 25_000);
+      await vi.advanceTimersByTimeAsync(toMidnight - 1);
+      expect(run).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(run).toHaveBeenCalledTimes(3);
+    });
+
+    it('waits for the next interval on the new time after a move within one', async () => {
+      const run = vi.fn().mockResolvedValue(undefined);
+      replica(memoryLocks()).register({ name: 'sweep', intervalMs: MINUTE, run });
+
+      // 12:00:25 to 12:00:45: no interval began, so no run, and 15 seconds to go.
+      move(20_000);
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(run).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits longer after a move backwards, rather than running an interval early', async () => {
+      const run = vi.fn().mockResolvedValue(undefined);
+      replica(memoryLocks()).register({ name: 'sweep', intervalMs: MINUTE, run });
+
+      // 12:00:25 back to 12:00:05: the old timer would fire in 35 seconds, at
+      // 12:00:40 on this clock, and run an interval that had already run.
+      move(-20_000);
+      await vi.advanceTimersByTimeAsync(35_000);
+      expect(run).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops listening once every task has stopped', async () => {
+      const run = vi.fn().mockResolvedValue(undefined);
+      const scheduler = replica(memoryLocks()).register({ name: 'sweep', intervalMs: DAY, run });
+
+      await scheduler.stop();
+      move(DAY);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it('keeps following the tasks still running when one of them stops', async () => {
+      const kept = vi.fn().mockResolvedValue(undefined);
+      const scheduler = replica(memoryLocks())
+        .register({ name: 'stopped', intervalMs: DAY, run: vi.fn() })
+        .register({ name: 'kept', intervalMs: DAY, run: kept });
+
+      await scheduler.stop('stopped');
+      move(DAY);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(kept).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('does not start an interval while the last one’s run is still going', async () => {
