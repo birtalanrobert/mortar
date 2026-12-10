@@ -22,6 +22,14 @@ import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from '
 const VERSION = 'v1';
 const NONCE_BYTES = 12;
 const KEY_BYTES = 32;
+/**
+ * The full GCM tag, and the only length that opens.
+ *
+ * GCM accepts tags as short as four bytes, and a stored value carries its tag
+ * in a field of its own, so a reader that took whatever length it found would
+ * let someone able to write the column forge a value in about 2³² tries.
+ */
+const TAG_BYTES = 16;
 
 /**
  * The key, from whatever the deployment was given.
@@ -55,7 +63,7 @@ export function sealingKey(secret: string): Buffer {
  */
 export function sealSecret(plain: string, key: Buffer, context?: string): string {
   const nonce = randomBytes(NONCE_BYTES);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: TAG_BYTES });
   if (context !== undefined) cipher.setAAD(Buffer.from(context, 'utf8'));
 
   const sealed = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
@@ -83,8 +91,17 @@ export function openSecret(sealed: string, key: Buffer, context?: string): strin
     throw new Error('That is not a sealed secret, or it was written by a newer release.');
   }
 
-  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(nonce, 'base64url'));
-  decipher.setAuthTag(Buffer.from(tag, 'base64url'));
+  const nonceBytes = Buffer.from(nonce, 'base64url');
+  const tagBytes = Buffer.from(tag, 'base64url');
+
+  /* Only what `sealSecret` writes opens: a shortened tag is a forgery attempt,
+     and a nonce of another length was never ours. */
+  if (nonceBytes.length !== NONCE_BYTES || tagBytes.length !== TAG_BYTES) {
+    throw new Error('That sealed secret has been altered: it does not open.');
+  }
+
+  const decipher = createDecipheriv('aes-256-gcm', key, nonceBytes, { authTagLength: TAG_BYTES });
+  decipher.setAuthTag(tagBytes);
   if (context !== undefined) decipher.setAAD(Buffer.from(context, 'utf8'));
 
   return Buffer.concat([

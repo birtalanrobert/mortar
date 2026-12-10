@@ -34,6 +34,27 @@ describe('a secret in a column', () => {
     expect(() => openSecret(meddled, KEY)).toThrow();
   });
 
+  it('refuses a shortened tag, which would otherwise still open', () => {
+    /*
+     * GCM checks only as many bytes of tag as it is handed, so the first four
+     * bytes of a real tag open the value — and four bytes are 2³² guesses for
+     * someone able to write the column.
+     */
+    const sealed = sealSecret('a-token', KEY);
+    const [version, nonce, tag, body] = sealed.split('.');
+    const shortened = Buffer.from(tag!, 'base64url').subarray(0, 4).toString('base64url');
+
+    expect(() => openSecret([version, nonce, shortened, body].join('.'), KEY)).toThrow(/altered/);
+  });
+
+  it('refuses a nonce it did not write', () => {
+    const sealed = sealSecret('a-token', KEY);
+    const [version, , tag, body] = sealed.split('.');
+    const longer = Buffer.alloc(16).toString('base64url');
+
+    expect(() => openSecret([version, longer, tag, body].join('.'), KEY)).toThrow(/altered/);
+  });
+
   it('refuses a key that is not the right size, loudly', () => {
     /*
      * A short key silently padded is a key that looks like it works until the

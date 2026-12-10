@@ -1,6 +1,6 @@
 {
   "name": "@birtalanrobert/database",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "TypeORM DataSource, transactional context and migration conventions",
   "license": "AGPL-3.0-only",
   "type": "commonjs",

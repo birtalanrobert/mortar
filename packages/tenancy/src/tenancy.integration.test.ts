@@ -373,3 +373,101 @@ describe('a role that owns the tables', () => {
     );
   });
 });
+
+/**
+ * Membership is ownership and privilege by another name: a member can
+ * `SET ROLE` to the role it was granted. A grant made by mistake in production
+ * must stop the service at start, not quietly undo isolation.
+ */
+describe('a role that is a member of another', () => {
+  let memberDataSource: DataSource;
+
+  beforeAll(async () => {
+    for (const statement of [
+      `DROP TABLE IF EXISTS tenancy_member_probe`,
+      `DROP SCHEMA IF EXISTS tenancy_elsewhere CASCADE`,
+      `DROP ROLE IF EXISTS rls_member_role`,
+      `DROP ROLE IF EXISTS rls_bypassing_role`,
+      `DROP ROLE IF EXISTS rls_probe_owner`,
+    ]) {
+      await dataSource.query(statement).catch(() => undefined);
+    }
+    await dataSource.query(
+      `CREATE ROLE rls_member_role LOGIN PASSWORD 'rls_member_role' NOSUPERUSER NOBYPASSRLS`,
+    );
+    await dataSource.query(`CREATE ROLE rls_bypassing_role NOLOGIN NOSUPERUSER BYPASSRLS`);
+    await dataSource.query(`CREATE ROLE rls_probe_owner NOLOGIN NOSUPERUSER NOBYPASSRLS`);
+    await dataSource.query(`CREATE TABLE tenancy_member_probe (id int PRIMARY KEY)`);
+    await dataSource.query(`ALTER TABLE tenancy_member_probe OWNER TO rls_probe_owner`);
+
+    memberDataSource = new DataSource({
+      type: 'postgres',
+      url: 'postgres://rls_member_role:rls_member_role@localhost:3050/mortar_test',
+      synchronize: false,
+    });
+    await memberDataSource.initialize();
+  });
+
+  afterAll(async () => {
+    if (memberDataSource?.isInitialized) await memberDataSource.destroy();
+    for (const statement of [
+      `DROP TABLE IF EXISTS tenancy_member_probe`,
+      `DROP SCHEMA IF EXISTS tenancy_elsewhere CASCADE`,
+      `DROP ROLE IF EXISTS rls_member_role`,
+      `DROP ROLE IF EXISTS rls_bypassing_role`,
+      `DROP ROLE IF EXISTS rls_probe_owner`,
+    ]) {
+      await dataSource.query(statement).catch(() => undefined);
+    }
+  });
+
+  it('passes while it holds no membership', async () => {
+    await expect(
+      checkRlsEffective(memberDataSource, { refuseTableOwner: true }),
+    ).resolves.toMatchObject({ effective: true });
+  });
+
+  it('is refused once it is a member of a role that bypasses the policies, named', async () => {
+    await dataSource.query(`GRANT rls_bypassing_role TO rls_member_role`);
+    try {
+      const result = await checkRlsEffective(memberDataSource);
+
+      expect(result.effective).toBe(false);
+      expect(result.memberOf).toEqual(['rls_bypassing_role']);
+      expect(result.reason).toMatch(/SET ROLE/);
+      await expect(assertRlsEffective(memberDataSource)).rejects.toThrow(/not effective/i);
+    } finally {
+      await dataSource.query(`REVOKE rls_bypassing_role FROM rls_member_role`);
+    }
+  });
+
+  it('is refused, with the owner option, once it is a member of the role owning a table', async () => {
+    await dataSource.query(`GRANT rls_probe_owner TO rls_member_role`);
+    try {
+      // Without the option it still passes, as a role owning tables does.
+      await expect(checkRlsEffective(memberDataSource)).resolves.toMatchObject({
+        effective: true,
+      });
+
+      const result = await checkRlsEffective(memberDataSource, { refuseTableOwner: true });
+      expect(result.effective).toBe(false);
+      expect(result.ownedTables).toEqual(['tenancy_member_probe']);
+      expect(result.reason).toMatch(/through a role it is a member of/);
+    } finally {
+      await dataSource.query(`REVOKE rls_probe_owner FROM rls_member_role`);
+    }
+  });
+
+  it('is refused, with the owner option, for a table it owns in another schema', async () => {
+    await dataSource.query(`CREATE SCHEMA tenancy_elsewhere`);
+    await dataSource.query(`CREATE TABLE tenancy_elsewhere.probe (id int PRIMARY KEY)`);
+    await dataSource.query(`ALTER TABLE tenancy_elsewhere.probe OWNER TO rls_member_role`);
+    try {
+      const result = await checkRlsEffective(memberDataSource, { refuseTableOwner: true });
+      expect(result.effective).toBe(false);
+      expect(result.ownedTables).toEqual(['tenancy_elsewhere.probe']);
+    } finally {
+      await dataSource.query(`DROP SCHEMA tenancy_elsewhere CASCADE`);
+    }
+  });
+});

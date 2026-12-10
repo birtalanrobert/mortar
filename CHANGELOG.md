@@ -4,6 +4,54 @@ Each package carries its own version. A release publishes only the packages
 whose version is not yet on the registry; `pnpm release` asks npm and skips the
 rest.
 
+## tenancy 1.2.1
+
+### Fixed
+
+- **The row-level-security check refuses a role that is a member of a
+  superuser or BYPASSRLS role.** A member can `SET ROLE` to it and bypass every
+  policy, so a grant made by mistake now stops the service at start instead of
+  quietly undoing isolation. A deployment whose application role holds such a
+  membership is refused where it was accepted before; the reason names the
+  roles, and `memberOf` lists them.
+- **`refuseTableOwner` counts ownership through membership, in every schema.**
+  A member of the role that owns a table has the owner's rights, including
+  turning its row-level security off; and a table owned in another schema is as
+  much the role's as one in the current schema. Tables outside the current
+  schema are named with their schema.
+
+## database 1.4.1
+
+### Fixed
+
+- **A sealed value opens only with its full 16-byte authentication tag and the
+  12-byte nonce `sealSecret` writes.** GCM checks only as many bytes of tag as
+  it is handed, so a value whose stored tag was cut to four bytes still opened,
+  and four bytes are about 2³² guesses for someone able to write the column.
+- **The append-only delete guard lets the named sweep role's cascades through.**
+  Postgres runs a cascade as the owner of the child table, so a check on
+  `current_user` alone refused the sweep's own cascades into a guarded table.
+  The guard now also accepts the role that connected (`session_user`); a
+  cascade started by any other role is still refused. A database keeps the
+  function it was given until `deleteGuardSql` (or `auditDeleteGuardSql`, or
+  `appendOnlySql` with `refuseDelete`) is run again in a new migration, which
+  replaces it.
+
+## files 1.12.1
+
+### Documented
+
+- **How a product runs the sweeps on a schedule**: neither `sweepAbandoned` nor
+  `sweepExpired` runs by itself; an example with `jobs`' scheduler; the limit
+  per call; and that under forced row-level security a sweep sees only the
+  tenant bound to its transaction.
+
+### Tested
+
+- An abandoned upload is cleared once its period has passed and not a
+  millisecond before, with the time fixed, and another tenant's finished upload
+  is left alone.
+
 ## wallet 1.5.0
 
 ### Added

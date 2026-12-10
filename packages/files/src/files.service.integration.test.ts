@@ -435,6 +435,43 @@ describe('sweeps', () => {
       });
       expect(erased.deletedAt?.toISOString()).toBe('2031-04-01T00:00:00.000Z');
     });
+
+    it('clears away an abandoned upload once its period has passed, and nothing else', async () => {
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const time = fixedTime('2031-03-01T09:00:00Z');
+      useTimeSource(time);
+      const files = service();
+      const sweep = () => files.sweepAbandoned(new Date(time.now().getTime() - DAY_MS));
+
+      // The bytes arrived and the confirmation never did: the page was closed.
+      const abandoned = await files.beginUpload({
+        tenantId: TENANT,
+        scope: 'request/a',
+        filename: 'abandoned.pdf',
+      });
+      await browserUploads(abandoned.file.objectKey, PDF);
+
+      // Another tenant's finished upload, started at the same moment.
+      const finished = await files.beginUpload({
+        tenantId: OTHER,
+        scope: 'request/b',
+        filename: 'finished.pdf',
+      });
+      await browserUploads(finished.file.objectKey, PDF);
+      await files.confirmUpload(OTHER, finished.file.id);
+
+      time.set('2031-03-02T08:59:59.999Z');
+      expect(await sweep()).toBe(0);
+
+      time.set('2031-03-02T09:00:00Z');
+      expect(await sweep()).toBe(1);
+
+      const rows = dataSource.getRepository(StoredFile);
+      expect(await rows.findOne({ where: { id: abandoned.file.id } })).toBeNull();
+      expect(storage.keys).not.toContain(abandoned.file.objectKey);
+      expect(await rows.findOne({ where: { id: finished.file.id } })).not.toBeNull();
+      expect(storage.keys).toContain(finished.file.objectKey);
+    });
   });
 });
 

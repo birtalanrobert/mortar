@@ -207,6 +207,36 @@ overlapping, so a prefix that wants both an expiry and an abort puts both in one
 rule. MinIO accepts the abort setting and does not report it back; AWS does
 both.
 
+## Sweeping on a schedule
+
+Neither sweep runs by itself. `sweepAbandoned(olderThan)` removes uploads
+started before `olderThan` and never confirmed, with their objects;
+`sweepExpired()` removes files whose `retainUntil` has passed. Both are methods
+the product calls on a schedule, because the period, the schedule and the
+record of each run are the product's to decide. With `@birtalanrobert/jobs`:
+
+```ts
+this.scheduler.register({
+  name: 'files.sweep',
+  intervalMs: 60 * 60 * 1000,
+  run: async () => {
+    // A day is long enough for any upload still in progress to finish.
+    const abandoned = await files.sweepAbandoned(new Date(nowMs() - 24 * 60 * 60 * 1000));
+    const expired = await files.sweepExpired();
+    // Record both counts: a sweep that leaves no trace is not one to trust.
+  },
+});
+```
+
+Each call removes at most `limit` rows (500 by default) and answers how many it
+removed; call it again while it answers `limit`. Both read the time from
+`@birtalanrobert/clock`, so a test that fixes the clock decides what is due.
+
+**Under forced row-level security a sweep sees only the tenant bound to its
+transaction**, and with none bound it sees nothing, removes nothing and answers 0. Run it once per tenant, inside a transaction bound to that tenant, and pass
+that transaction's manager as the last argument; or run it on a connection the
+deployment allows to read across tenants.
+
 ## Scanning
 
 `ScannerPort`, with `ClamAvScanner` speaking `clamd`'s INSTREAM protocol

@@ -96,20 +96,28 @@ export interface RlsEffectiveness {
   readonly role: string;
   readonly isSuperuser: boolean;
   readonly bypassRls: boolean;
-  /** The tables the role owns, when `refuseTableOwner` was asked for and it owns some. */
+  /**
+   * The tables the role owns, or owns through a role it is a member of, when
+   * `refuseTableOwner` was asked for and there are some. Qualified with their
+   * schema when it is not the current one.
+   */
   readonly ownedTables?: readonly string[];
+  /** The superuser or bypassing roles this role is a member of, when there are some. */
+  readonly memberOf?: readonly string[];
 }
 
 export interface RlsCheckOptions {
   /**
-   * Also refuse a role that owns tables in the current schema.
+   * Also refuse a role that owns tables, directly or as a member of the role
+   * that owns them, in any schema.
    *
    * `FORCE ROW LEVEL SECURITY` makes policies apply to a table's owner, but the
    * owner may switch it off again — `ALTER TABLE … NO FORCE ROW LEVEL SECURITY`
-   * needs no privilege beyond owning the table. A product that wants its
-   * application role to be unable to undo its own isolation connects as a role
-   * that owns nothing, and asks this check to hold it to that. Off by default,
-   * so a product whose application role creates its own tables is unaffected.
+   * needs no privilege beyond owning the table, and a member of the owning role
+   * has the owner's rights. A product that wants its application role to be
+   * unable to undo its own isolation connects as a role that owns nothing, and
+   * asks this check to hold it to that. Off by default, so a product whose
+   * application role creates its own tables is unaffected.
    */
   readonly refuseTableOwner?: boolean;
 }
@@ -123,6 +131,9 @@ export interface RlsCheckOptions {
  * - The role is a **superuser**. Superusers bypass every policy, always, and
  *   `FORCE ROW LEVEL SECURITY` does not change that.
  * - The role has **BYPASSRLS**.
+ * - The role is a **member** of a role that is either. A member can
+ *   `SET ROLE` to it and bypass every policy from then on, so a role granted
+ *   by mistake is as good as the superuser it was granted.
  *
  * In either case every policy is decorative, every query returns every
  * tenant's rows, and nothing anywhere reports a problem. Development databases
@@ -172,21 +183,53 @@ export async function checkRlsEffective(
     };
   }
 
+  /*
+   * Membership, not only attributes. `pg_has_role(…, 'MEMBER')` is true for a
+   * direct or an indirect grant, inherited or not, because either one allows
+   * `SET ROLE`.
+   */
+  const privileged = (await dataSource.query(
+    `SELECT rolname FROM pg_roles
+      WHERE (rolsuper OR rolbypassrls)
+        AND rolname <> current_user
+        AND pg_has_role(current_user, oid, 'MEMBER')
+      ORDER BY rolname`,
+  )) as Array<{ rolname: string }>;
+
+  if (privileged.length > 0) {
+    const names = privileged.map((role) => role.rolname);
+    return {
+      effective: false,
+      reason:
+        `Role '${row.role}' is a member of ${names.map((name) => `'${name}'`).join(', ')}, ` +
+        'a superuser or BYPASSRLS role it can switch to with SET ROLE and bypass every policy. ' +
+        'Revoke the membership.',
+      role: row.role,
+      isSuperuser: false,
+      bypassRls: false,
+      memberOf: names,
+    };
+  }
+
   if (options.refuseTableOwner) {
     const owned = (await dataSource.query(
-      `SELECT tablename FROM pg_tables
-        WHERE tableowner = current_user AND schemaname = current_schema()
-        ORDER BY tablename`,
-    )) as Array<{ tablename: string }>;
+      `SELECT CASE WHEN schemaname = current_schema() THEN tablename
+                   ELSE schemaname || '.' || tablename END AS name
+         FROM pg_tables
+        WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+          AND schemaname NOT LIKE 'pg\\_%'
+          AND pg_has_role(current_user, tableowner, 'MEMBER')
+        ORDER BY schemaname, tablename`,
+    )) as Array<{ name: string }>;
 
     if (owned.length > 0) {
-      const names = owned.map((table) => table.tablename);
+      const names = owned.map((table) => table.name);
       return {
         effective: false,
         reason:
           `Role '${row.role}' owns ${names.length} table(s) (${names.slice(0, 5).join(', ')}` +
-          `${names.length > 5 ? ', …' : ''}) and could switch their row-level security off. ` +
-          'Connect as a role that owns nothing.',
+          `${names.length > 5 ? ', …' : ''}), itself or through a role it is a member of, ` +
+          'and could switch their row-level security off. Connect as a role that owns nothing.',
         role: row.role,
         isSuperuser: false,
         bypassRls: false,
