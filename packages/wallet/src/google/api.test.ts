@@ -311,9 +311,38 @@ describe('a configured address', () => {
 
   it('refuses an address that is not one, at construction', () => {
     const options = { serviceAccountEmail: 'a@b.c', privateKey: PEM };
-    expect(() => new GoogleWalletApi({ ...options, apiUrl: 'walletobjects' })).toThrow(/apiUrl/);
-    expect(() => new GoogleWalletApi({ ...options, tokenUrl: 'ftp://x/token' })).toThrow(
-      /tokenUrl/,
+    const token = `${origin}/oauth/token`;
+    const api = `${origin}/walletobjects/v1`;
+
+    expect(
+      () => new GoogleWalletApi({ ...options, apiUrl: 'walletobjects', tokenUrl: token }),
+    ).toThrow(/apiUrl is not an address/);
+    expect(
+      () => new GoogleWalletApi({ ...options, apiUrl: api, tokenUrl: 'ftp://x/token' }),
+    ).toThrow(/tokenUrl must be an http or https address/);
+  });
+
+  it('refuses one address without the other, so a real token never goes to a stand-in', () => {
+    const options = { serviceAccountEmail: 'a@b.c', privateKey: PEM };
+
+    expect(() => new GoogleWalletApi({ ...options, apiUrl: `${origin}/walletobjects/v1` })).toThrow(
+      /together/,
     );
+    expect(() => new GoogleWalletApi({ ...options, tokenUrl: `${origin}/oauth/token` })).toThrow(
+      /together/,
+    );
+  });
+
+  it('refuses plain http to another machine', () => {
+    const options = { serviceAccountEmail: 'a@b.c', privateKey: PEM };
+
+    expect(
+      () =>
+        new GoogleWalletApi({
+          ...options,
+          apiUrl: 'http://wallet.example.com/walletobjects/v1',
+          tokenUrl: 'https://oauth.example.com/token',
+        }),
+    ).toThrow(/plain http only on this machine/);
   });
 });

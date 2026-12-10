@@ -1,5 +1,6 @@
 import { connect, constants, type ClientHttp2Session } from 'node:http2';
 import { now as currentTime } from '@birtalanrobert/clock';
+import { serviceAddress } from '../../address';
 import { signJwt } from '../../jwt';
 import type { ApnsPort, ApnsPush, ApnsResult } from './port';
 
@@ -33,7 +34,8 @@ export interface Http2ApnsOptions {
   /**
    * Where APNs is, when it is not Apple's: an emulator or a proxy, as an origin
    * such as `http://localhost:4817`. Plain `http:` speaks HTTP/2 without TLS,
-   * which is what a local stand-in serves. Given, it wins over `environment`.
+   * which is what a local stand-in serves, and is allowed only on this
+   * machine. Given, it wins over `environment`.
    */
   host?: string;
   /**
@@ -78,19 +80,14 @@ export class Http2Apns implements ApnsPort {
   private readonly host: string;
 
   constructor(private readonly options: Http2ApnsOptions) {
-    this.host = options.host ?? HOSTS[options.environment ?? 'production'];
-
     /* Checked once, so a typo stops the process at boot rather than turning
-       every push into a transport failure nobody reads. */
-    let parsed: URL;
-    try {
-      parsed = new URL(this.host);
-    } catch {
-      throw new Error(`The APNs host is not an address: ${this.host}`);
-    }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      throw new Error(`The APNs host must be an http or https origin: ${this.host}`);
-    }
+       every push into a transport failure nobody reads. The provider token is
+       good for every topic of the team for up to an hour, so it never goes
+       over plain HTTP to another machine. */
+    this.host = serviceAddress(
+      options.host ?? HOSTS[options.environment ?? 'production'],
+      'The APNs host',
+    );
   }
 
   async send(pushes: readonly ApnsPush[]): Promise<ApnsResult[]> {

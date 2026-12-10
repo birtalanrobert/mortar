@@ -234,8 +234,9 @@ removed; call it again while it answers `limit`. Both read the time from
 
 **Under forced row-level security a sweep sees only the tenant bound to its
 transaction**, and with none bound it sees nothing, removes nothing and answers 0. Run it once per tenant, inside a transaction bound to that tenant, and pass
-that transaction's manager as the last argument; or run it on a connection the
-deployment allows to read across tenants.
+that transaction's manager as the last argument. Do not reach for a role that
+bypasses row-level security to sweep everything at once: `tenancy`'s check
+refuses such a role, and a sweep is where a mistake costs the most.
 
 ## Scanning
 

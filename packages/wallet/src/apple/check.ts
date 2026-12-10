@@ -70,6 +70,10 @@ export async function checkApplePass(
  * order of magnitude; a product checking every pass it builds should not pay
  * that per pass. It is made again once the moment checked falls outside it,
  * which an adjustable clock can do.
+ *
+ * Unbounded on purpose: an identity is a pass type identifier and a team, which
+ * a deployment configures, a handful at most, and never something a customer
+ * or a tenant supplies.
  */
 const certificates = new Map<
   string,
@@ -79,7 +83,7 @@ const certificates = new Map<
 const DAY_MS = 86_400_000;
 
 function developmentCertificateFor(identity: CheckIdentity, at: Date): Promise<CertificateAndKey> {
-  const key = `${identity.passTypeIdentifier} ${identity.teamIdentifier}`;
+  const key = JSON.stringify([identity.passTypeIdentifier, identity.teamIdentifier]);
   const held = certificates.get(key);
   if (held && held.validFrom <= at && at < held.validTo) return held.made;
 

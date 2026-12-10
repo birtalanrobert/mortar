@@ -1,4 +1,5 @@
 import { ValidationError } from '@birtalanrobert/http';
+import { serviceAddress } from '../address';
 import { signJwt } from '../jwt';
 
 /**
@@ -50,7 +51,8 @@ export interface SaveLinkInput {
   /**
    * Where the link points, when it is not Google's: an emulator that shows the
    * pass it was handed, for a deployment without a Google account. The token is
-   * the same either way; only the address in front of it changes.
+   * the same either way; only the address in front of it changes. Plain
+   * `http:` only on this machine.
    */
   saveUrl?: string;
 }
@@ -118,18 +120,6 @@ export function buildSaveToken(input: SaveLinkInput): string {
  * itself.
  */
 export function saveLink(input: SaveLinkInput): string {
-  const base = input.saveUrl ?? SAVE_URL;
-  if (!/^https?:\/\//.test(base)) {
-    throw new ValidationError(
-      [
-        {
-          field: 'saveUrl',
-          message: 'A save link needs an http or https address.',
-          code: 'save_url_invalid',
-        },
-      ],
-      'A save link needs an address.',
-    );
-  }
-  return `${base.endsWith('/') ? base : `${base}/`}${buildSaveToken(input)}`;
+  const base = serviceAddress(input.saveUrl ?? SAVE_URL, 'saveUrl');
+  return `${base}/${buildSaveToken(input)}`;
 }

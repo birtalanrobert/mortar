@@ -1,5 +1,10 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { createServer, type Http2Server, type IncomingHttpHeaders } from 'node:http2';
+import {
+  createServer,
+  type Http2Server,
+  type IncomingHttpHeaders,
+  type ServerHttp2Stream,
+} from 'node:http2';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verifyJwt } from '../../jwt';
@@ -21,7 +26,7 @@ describe('a configured APNs host', () => {
 
   beforeAll(async () => {
     server = createServer();
-    server.on('stream', (stream, headers) => {
+    server.on('stream', (stream: ServerHttp2Stream, headers: IncomingHttpHeaders) => {
       let body = '';
       stream.setEncoding('utf8');
       stream.on('data', (chunk: string) => (body += chunk));
@@ -88,5 +93,13 @@ describe('a configured APNs host', () => {
 
     expect(() => new Http2Apns({ ...options, host: 'api.push.apple.com' })).toThrow(/APNs host/);
     expect(() => new Http2Apns({ ...options, host: 'localhost:4817' })).toThrow(/APNs host/);
+  });
+
+  it('refuses plain http to another machine, where the provider token could be read', () => {
+    const options = { privateKey: PEM, keyId: 'KEY1234567', teamId: 'TEAM123456' };
+
+    expect(() => new Http2Apns({ ...options, host: 'http://push.example.com' })).toThrow(
+      /plain http only on this machine/,
+    );
   });
 });

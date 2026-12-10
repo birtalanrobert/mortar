@@ -90,6 +90,17 @@ export function disableRlsSql(table: string): string[] {
   ];
 }
 
+/**
+ * The predefined roles PostgreSQL documents as able to gain superuser-level
+ * access: reading or writing any file the server can, and running programs as
+ * the server's operating-system user. None of them has `rolsuper`.
+ */
+const SUPERUSER_EQUIVALENT_ROLES = [
+  'pg_execute_server_program',
+  'pg_read_server_files',
+  'pg_write_server_files',
+];
+
 export interface RlsEffectiveness {
   readonly effective: boolean;
   readonly reason?: string;
@@ -102,7 +113,7 @@ export interface RlsEffectiveness {
    * schema when it is not the current one.
    */
   readonly ownedTables?: readonly string[];
-  /** The superuser or bypassing roles this role is a member of, when there are some. */
+  /** The superuser, bypassing or server-access roles this role is a member of, when there are some. */
   readonly memberOf?: readonly string[];
 }
 
@@ -131,9 +142,12 @@ export interface RlsCheckOptions {
  * - The role is a **superuser**. Superusers bypass every policy, always, and
  *   `FORCE ROW LEVEL SECURITY` does not change that.
  * - The role has **BYPASSRLS**.
- * - The role is a **member** of a role that is either. A member can
- *   `SET ROLE` to it and bypass every policy from then on, so a role granted
- *   by mistake is as good as the superuser it was granted.
+ * - The role is a **member** of a role that is either, or of one of the
+ *   predefined roles PostgreSQL documents as able to gain superuser-level
+ *   access (`pg_read_server_files`, `pg_write_server_files`,
+ *   `pg_execute_server_program`). A member can use them and bypass every
+ *   policy, so a role granted by mistake is as good as the superuser it was
+ *   granted.
  *
  * In either case every policy is decorative, every query returns every
  * tenant's rows, and nothing anywhere reports a problem. Development databases
@@ -184,16 +198,19 @@ export async function checkRlsEffective(
   }
 
   /*
-   * Membership, not only attributes. `pg_has_role(…, 'MEMBER')` is true for a
-   * direct or an indirect grant, inherited or not, because either one allows
-   * `SET ROLE`.
+   * Membership, not only attributes. `pg_has_role(…, 'MEMBER')` is true for
+   * any direct or indirect grant, inherited or not, with or without the right
+   * to `SET ROLE`. A grant that can neither be inherited nor switched to gives
+   * nothing, so refusing it too errs on the safe side; every other grant hands
+   * over the role's powers one way or the other.
    */
   const privileged = (await dataSource.query(
     `SELECT rolname FROM pg_roles
-      WHERE (rolsuper OR rolbypassrls)
+      WHERE (rolsuper OR rolbypassrls OR rolname = ANY($1))
         AND rolname <> current_user
         AND pg_has_role(current_user, oid, 'MEMBER')
       ORDER BY rolname`,
+    [SUPERUSER_EQUIVALENT_ROLES],
   )) as Array<{ rolname: string }>;
 
   if (privileged.length > 0) {
@@ -202,7 +219,7 @@ export async function checkRlsEffective(
       effective: false,
       reason:
         `Role '${row.role}' is a member of ${names.map((name) => `'${name}'`).join(', ')}, ` +
-        'a superuser or BYPASSRLS role it can switch to with SET ROLE and bypass every policy. ' +
+        'a superuser, BYPASSRLS or server-access role whose powers it can use to bypass every policy. ' +
         'Revoke the membership.',
       role: row.role,
       isSuperuser: false,

@@ -4,6 +4,47 @@ Each package carries its own version. A release publishes only the packages
 whose version is not yet on the registry; `pnpm release` asks npm and skips the
 rest.
 
+## tenancy 1.2.2
+
+### Fixed
+
+- **The row-level-security check also refuses membership in
+  `pg_execute_server_program`, `pg_read_server_files` and
+  `pg_write_server_files`**, the predefined roles PostgreSQL documents as able
+  to gain superuser-level access. None of them has `rolsuper` or
+  `rolbypassrls`, so 1.2.1 let a role holding one start; through the server's
+  own files or programs it reaches every tenant's rows with no policy in the
+  way.
+
+## wallet 1.5.1
+
+### Fixed
+
+- **Plain `http:` is accepted only on this machine.** An address given for the
+  Google API, its token endpoint, the save link or the APNs host may use
+  `http:` only for `localhost`, `127.0.0.1` or `[::1]`, where an emulator
+  listens; anywhere else it must be `https:`. The APNs provider token is good
+  for every topic of the team for an hour and Google's access token for an
+  hour, and neither should cross a network in the clear.
+- **`GoogleWalletApi`'s `apiUrl` and `tokenUrl` are given together or not at
+  all.** With only `apiUrl` overridden, an access token issued by Google was
+  sent to the overriding address.
+- `checkApplePass` generates its development key asynchronously, so a check
+  does not stall the event loop, and keys its cache unambiguously.
+
+### Tested
+
+- The address rules for each client; the APNs test server's stream is typed,
+  which 1.5.0's test was not (the package's own typecheck failed on it; the
+  published code was not affected).
+
+## files 1.12.2
+
+### Documented
+
+- A sweep under forced row-level security runs once per tenant; the README no
+  longer suggests a role that reads across tenants, which `tenancy` refuses.
+
 ## tenancy 1.2.1
 
 ### Fixed

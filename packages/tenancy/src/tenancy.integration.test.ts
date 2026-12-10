@@ -434,10 +434,29 @@ describe('a role that is a member of another', () => {
 
       expect(result.effective).toBe(false);
       expect(result.memberOf).toEqual(['rls_bypassing_role']);
-      expect(result.reason).toMatch(/SET ROLE/);
+      expect(result.reason).toMatch(/bypass every policy/);
       await expect(assertRlsEffective(memberDataSource)).rejects.toThrow(/not effective/i);
     } finally {
       await dataSource.query(`REVOKE rls_bypassing_role FROM rls_member_role`);
+    }
+  });
+
+  it('is refused once it holds a predefined role that reaches the server itself', async () => {
+    // Running programs or touching files as the server reaches every tenant's
+    // rows without any policy in the way, and no such role has BYPASSRLS.
+    for (const role of [
+      'pg_execute_server_program',
+      'pg_read_server_files',
+      'pg_write_server_files',
+    ]) {
+      await dataSource.query(`GRANT ${role} TO rls_member_role`);
+      try {
+        const result = await checkRlsEffective(memberDataSource);
+        expect(result.effective).toBe(false);
+        expect(result.memberOf).toEqual([role]);
+      } finally {
+        await dataSource.query(`REVOKE ${role} FROM rls_member_role`);
+      }
     }
   });
 

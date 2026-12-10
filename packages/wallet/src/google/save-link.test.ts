@@ -45,6 +45,12 @@ describe('the save link', () => {
     expect(() => saveLink(input({ saveUrl: 'localhost:4817/save' }))).toThrow(/address/);
   });
 
+  it('refuses plain http to another machine', () => {
+    expect(() => saveLink(input({ saveUrl: 'http://wallet.example.com/save' }))).toThrow(
+      /plain http only on this machine/,
+    );
+  });
+
   /**
    * Verified with the service account's *public* key, which is the whole point:
    * it is the same check Google performs, done with a key pair this test

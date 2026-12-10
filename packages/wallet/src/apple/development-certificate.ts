@@ -1,4 +1,5 @@
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPair, randomBytes } from 'node:crypto';
+import { promisify } from 'node:util';
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
 
@@ -49,7 +50,10 @@ const OID = { commonName: '2.5.4.3', organisation: '2.5.4.10', organisationalUni
 export async function generateDevelopmentCertificate(
   input: DevelopmentCertificateInput,
 ): Promise<CertificateAndKey> {
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  /* Asynchronous: an RSA key takes long enough to stall a server's event loop. */
+  const { publicKey, privateKey } = await promisify(generateKeyPair)('rsa', {
+    modulusLength: 2048,
+  });
 
   const certificate = new pkijs.Certificate();
   certificate.version = 2;

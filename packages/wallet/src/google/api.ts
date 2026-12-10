@@ -1,4 +1,5 @@
 import { now as currentTime } from '@birtalanrobert/clock';
+import { serviceAddress } from '../address';
 import { signJwt } from '../jwt';
 import type { GoogleWalletPort, GoogleWriteResult } from './port';
 
@@ -36,6 +37,7 @@ export interface GoogleWalletApiOptions {
    * Where the Wallet API is. Google's own when left out; given, an emulator or
    * a proxy that speaks the same API, so a deployment can point the client
    * somewhere else by configuration rather than by a change to this code.
+   * Given together with `tokenUrl`; plain `http:` only on this machine.
    */
   apiUrl?: string;
   /**
@@ -62,8 +64,18 @@ export class GoogleWalletApi implements GoogleWalletPort {
   private readonly tokenUrl: string;
 
   constructor(private readonly options: GoogleWalletApiOptions) {
-    this.apiUrl = address(options.apiUrl ?? GOOGLE_WALLET_API_URL, 'apiUrl');
-    this.tokenUrl = address(options.tokenUrl ?? GOOGLE_TOKEN_URL, 'tokenUrl');
+    /*
+     * Both or neither. The access token Google issues is sent to `apiUrl`, so
+     * an API pointed at a stand-in while the token comes from Google would
+     * hand a real token to the stand-in.
+     */
+    if ((options.apiUrl === undefined) !== (options.tokenUrl === undefined)) {
+      throw new Error(
+        'apiUrl and tokenUrl are given together or not at all: a token from one place must not be sent to another.',
+      );
+    }
+    this.apiUrl = serviceAddress(options.apiUrl ?? GOOGLE_WALLET_API_URL, 'apiUrl');
+    this.tokenUrl = serviceAddress(options.tokenUrl ?? GOOGLE_TOKEN_URL, 'tokenUrl');
   }
 
   upsertClass(loyaltyClass: Record<string, unknown>): Promise<GoogleWriteResult> {
@@ -152,24 +164,6 @@ export class GoogleWalletApi implements GoogleWalletPort {
     this.token = { value: body.access_token, obtainedAt: now.getTime() };
     return body.access_token;
   }
-}
-
-/**
- * An address from configuration, checked once at construction: a typo is a
- * deployment that fails at boot rather than on the first card a customer saves.
- * A trailing slash is dropped, so `…/v1/` and `…/v1` mean the same thing.
- */
-function address(value: string, name: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error(`${name} is not an address: ${value}`);
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error(`${name} must be an http or https address: ${value}`);
-  }
-  return value.replace(/\/+$/, '');
 }
 
 async function reasonOf(response: Response): Promise<string> {
