@@ -177,6 +177,26 @@ upserts by trying `PUT` and falling back to `POST`, because Google has no upsert
 and a record of what we have already created will eventually be wrong.
 `RecordingGoogleWallet` is its counterpart fake.
 
+## Pointing it elsewhere
+
+Every address the clients call is an option, defaulting to the real service, so
+a deployment points them at an emulator or a proxy by configuration rather than
+by a change to this code:
+
+```ts
+new GoogleWalletApi({ serviceAccountEmail, privateKey, apiUrl, tokenUrl });
+saveLink({ ...input, saveUrl });
+new Http2Apns({ privateKey, keyId, teamId, host }); // e.g. http://localhost:4817
+```
+
+The defaults are exported as `GOOGLE_WALLET_API_URL`, `GOOGLE_TOKEN_URL` and
+`SAVE_URL`. Each address is checked when the client is made, so a typo stops a
+deployment at boot rather than failing on the first card a customer saves. The
+assertion `GoogleWalletApi` exchanges is addressed to the `tokenUrl` it is sent
+to, which is what Google checks and what a stand-in should check too. A plain
+`http:` APNs host speaks HTTP/2 without TLS, which is what a local stand-in
+serves.
+
 ## The certificate
 
 ```ts
@@ -208,6 +228,27 @@ chain assertion in a suite pass for the wrong reason. `solidPng(width, height)`
 generates real PNGs of exact dimensions, which is what the density rules need.
 
 Nothing in `/testing` touches a network, a keychain or a binary.
+
+## Checking a pass without Apple's certificate
+
+```ts
+import { checkApplePass } from '@birtalanrobert/wallet';
+
+const verdict = await checkApplePass(content, {
+  passTypeIdentifier: 'pass.com.example.loyalty',
+  teamIdentifier: 'ABCDE12345',
+});
+verdict.valid; // Apple's format: pass.json, images, manifest, signature structure
+verdict.signature.chainChecked; // false — nobody vouched for the signer
+```
+
+For a deployment with no paid developer account yet, a test suite, or a local
+build: the pass is built exactly as a signed one is, with a development
+certificate made for the purpose (one per identity per process), and every rule
+is run over the archive. Content that breaks a rule is reported, not thrown, and
+nothing is built from it. **A valid verdict means Apple's format, not Apple's
+trust**: no device installs a pass signed this way, and only `verifyPkPass` with
+Apple's root, once the real certificate exists, answers the rest.
 
 ## Development certificates
 

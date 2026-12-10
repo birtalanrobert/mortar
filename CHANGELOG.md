@@ -4,6 +4,31 @@ Each package carries its own version. A release publishes only the packages
 whose version is not yet on the registry; `pnpm release` asks npm and skips the
 rest.
 
+## wallet 1.5.0
+
+### Added
+
+- **Every address the clients call is an option**, defaulting to the real
+  service: `GoogleWalletApi`'s `apiUrl` and `tokenUrl`, `saveLink`'s `saveUrl`,
+  and `Http2Apns`'s `host`, so a deployment can point them at an emulator or a
+  proxy by configuration. The defaults are exported (`GOOGLE_WALLET_API_URL`,
+  `GOOGLE_TOKEN_URL`, `SAVE_URL`). Each is checked when the client is made. The
+  Google assertion's audience is the `tokenUrl` it is sent to.
+- **`checkApplePass(content, identity)`** checks a pass against Apple's format
+  with no certificate from Apple: built with a development certificate made for
+  the purpose, every rule run over the archive, problems reported rather than
+  thrown. Its verdict says the signer was not vouched for.
+
+### Tested
+
+- The self-update path end to end against the real registration tables: a
+  device registers, the card changes, one push goes to that device and none to
+  a device holding another tenant's card, the device is told what changed and
+  fetches a pass that carries the new value and still satisfies every rule; a
+  `410` forgets the device; a removed registration is not pushed to.
+- The Google client and the APNs client against real servers on this machine,
+  reached at configured addresses.
+
 ## config 2.0.0
 
 ### Changed

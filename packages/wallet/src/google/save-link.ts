@@ -14,7 +14,7 @@ import { signJwt } from '../jwt';
  * anywhere it can be seen by somebody other than the person enrolling.
  */
 
-/** Where a save link points. Google's, and not configurable. */
+/** Where a save link points by default: Google's. `SaveLinkInput.saveUrl` changes it. */
 export const SAVE_URL = 'https://pay.google.com/gp/v/save/';
 
 export interface SaveLinkInput {
@@ -47,6 +47,12 @@ export interface SaveLinkInput {
   eventTicketClass?: Record<string, unknown>;
   /** The moment the token says it was issued. */
   now: Date;
+  /**
+   * Where the link points, when it is not Google's: an emulator that shows the
+   * pass it was handed, for a deployment without a Google account. The token is
+   * the same either way; only the address in front of it changes.
+   */
+  saveUrl?: string;
 }
 
 /** The signed token. {@link saveLink} is usually what a caller wants instead. */
@@ -111,4 +117,19 @@ export function buildSaveToken(input: SaveLinkInput): string {
  * sends a short link to a page that renders this button rather than the link
  * itself.
  */
-export const saveLink = (input: SaveLinkInput): string => `${SAVE_URL}${buildSaveToken(input)}`;
+export function saveLink(input: SaveLinkInput): string {
+  const base = input.saveUrl ?? SAVE_URL;
+  if (!/^https?:\/\//.test(base)) {
+    throw new ValidationError(
+      [
+        {
+          field: 'saveUrl',
+          message: 'A save link needs an http or https address.',
+          code: 'save_url_invalid',
+        },
+      ],
+      'A save link needs an address.',
+    );
+  }
+  return `${base.endsWith('/') ? base : `${base}/`}${buildSaveToken(input)}`;
+}

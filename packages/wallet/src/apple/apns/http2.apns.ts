@@ -31,6 +31,12 @@ export interface Http2ApnsOptions {
   /** `production` talks to api.push.apple.com; `sandbox` to the other one. */
   environment?: 'production' | 'sandbox';
   /**
+   * Where APNs is, when it is not Apple's: an emulator or a proxy, as an origin
+   * such as `http://localhost:4817`. Plain `http:` speaks HTTP/2 without TLS,
+   * which is what a local stand-in serves. Given, it wins over `environment`.
+   */
+  host?: string;
+  /**
    * Injected so a test can hold the clock still. Left out, it is the installed
    * time source from `@birtalanrobert/clock`, which a test can also fix.
    */
@@ -69,7 +75,23 @@ export class Http2Apns implements ApnsPort {
   private session: ClientHttp2Session | null = null;
   private token: { value: string; mintedAt: number } | null = null;
 
-  constructor(private readonly options: Http2ApnsOptions) {}
+  private readonly host: string;
+
+  constructor(private readonly options: Http2ApnsOptions) {
+    this.host = options.host ?? HOSTS[options.environment ?? 'production'];
+
+    /* Checked once, so a typo stops the process at boot rather than turning
+       every push into a transport failure nobody reads. */
+    let parsed: URL;
+    try {
+      parsed = new URL(this.host);
+    } catch {
+      throw new Error(`The APNs host is not an address: ${this.host}`);
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error(`The APNs host must be an http or https origin: ${this.host}`);
+    }
+  }
 
   async send(pushes: readonly ApnsPush[]): Promise<ApnsResult[]> {
     if (pushes.length === 0) return [];
@@ -94,7 +116,7 @@ export class Http2Apns implements ApnsPort {
   private connect(): ClientHttp2Session {
     if (this.session && !this.session.closed && !this.session.destroyed) return this.session;
 
-    const session = connect(HOSTS[this.options.environment ?? 'production']);
+    const session = connect(this.host);
 
     /*
      * Dropped rather than thrown. A connection error arrives asynchronously and

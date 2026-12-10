@@ -1,6 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { fixedTime, systemTime, useTimeSource } from '@birtalanrobert/clock';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { verifyJwt } from '../jwt';
 import { GoogleWalletApi } from './api';
 import { RecordingGoogleWallet } from './port';
@@ -234,5 +236,84 @@ describe('the recording client', () => {
       status: 403,
       reason: 'Issuer not authorised',
     });
+  });
+});
+
+/**
+ * Google, played by a real HTTP server on this machine, reached at an address
+ * given in the options: what a deployment pointing the client at an emulator
+ * does. Nothing here is a stubbed `fetch`; the request leaves the process.
+ */
+describe('a configured address', () => {
+  let server: Server;
+  let origin: string;
+  const seen: Array<{ method: string; url: string; body: string; authorization?: string }> = [];
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      let body = '';
+      request.setEncoding('utf8');
+      request.on('data', (chunk: string) => (body += chunk));
+      request.on('end', () => {
+        seen.push({
+          method: request.method ?? '',
+          url: request.url ?? '',
+          body,
+          authorization: request.headers.authorization,
+        });
+
+        if (request.url === '/oauth/token') {
+          response.writeHead(200, { 'content-type': 'application/json' });
+          response.end(JSON.stringify({ access_token: 'emulated-token', expires_in: 3600 }));
+        } else if (request.method === 'PUT') {
+          response.writeHead(404, { 'content-type': 'application/json' });
+          response.end(JSON.stringify({ error: { message: 'not found' } }));
+        } else {
+          response.writeHead(200, { 'content-type': 'application/json' });
+          response.end('{}');
+        }
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('exchanges its assertion and writes there, not at Google', async () => {
+    const client = new GoogleWalletApi({
+      serviceAccountEmail: 'passes@example.iam.gserviceaccount.com',
+      privateKey: PEM,
+      now: () => NOW,
+      apiUrl: `${origin}/walletobjects/v1/`,
+      tokenUrl: `${origin}/oauth/token`,
+    });
+
+    const result = await client.upsertObject({ id: '3388.card-1', state: 'ACTIVE' });
+
+    expect(result).toMatchObject({ id: '3388.card-1', created: true });
+    expect(seen.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'POST /oauth/token',
+      'PUT /walletobjects/v1/loyaltyObject/3388.card-1',
+      'POST /walletobjects/v1/loyaltyObject',
+    ]);
+
+    // The assertion is addressed to the token endpoint it was sent to, which
+    // is what Google checks and what a stand-in should check as well.
+    const assertion = new URLSearchParams(seen[0]!.body).get('assertion')!;
+    expect(verifyJwt(assertion, publicKey, 'RS256')?.claims).toMatchObject({
+      aud: `${origin}/oauth/token`,
+    });
+    expect(seen[1]!.authorization).toBe('Bearer emulated-token');
+  });
+
+  it('refuses an address that is not one, at construction', () => {
+    const options = { serviceAccountEmail: 'a@b.c', privateKey: PEM };
+    expect(() => new GoogleWalletApi({ ...options, apiUrl: 'walletobjects' })).toThrow(/apiUrl/);
+    expect(() => new GoogleWalletApi({ ...options, tokenUrl: 'ftp://x/token' })).toThrow(
+      /tokenUrl/,
+    );
   });
 });

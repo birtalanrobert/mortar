@@ -87,6 +87,7 @@ export {
 
 export { validateAssets, validateContent, validatePassJson } from './apple/validate';
 export { verifyPkPass, type PassVerdict, type VerifyOptions } from './apple/verify';
+export { checkApplePass, type CheckIdentity, type CheckOptions } from './apple/check';
 
 /* --- Google --- */
 
@@ -142,7 +143,12 @@ export {
   type GoogleWriteResult,
 } from './google/port';
 
-export { GoogleWalletApi, type GoogleWalletApiOptions } from './google/api';
+export {
+  GOOGLE_TOKEN_URL,
+  GOOGLE_WALLET_API_URL,
+  GoogleWalletApi,
+  type GoogleWalletApiOptions,
+} from './google/api';
 
 /* --- shared --- */
 

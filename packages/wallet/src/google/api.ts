@@ -32,10 +32,25 @@ export interface GoogleWalletApiOptions {
   now?: () => Date;
   /** Injected so a test can answer without a network. */
   fetch?: typeof fetch;
+  /**
+   * Where the Wallet API is. Google's own when left out; given, an emulator or
+   * a proxy that speaks the same API, so a deployment can point the client
+   * somewhere else by configuration rather than by a change to this code.
+   */
+  apiUrl?: string;
+  /**
+   * Where the assertion is exchanged for an access token. Google's own when
+   * left out. It is also the assertion's audience, which is what Google checks
+   * and what a stand-in should check too.
+   */
+  tokenUrl?: string;
 }
 
-const BASE = 'https://walletobjects.googleapis.com/walletobjects/v1';
-const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
+/** Google's Wallet API, the default for `apiUrl`. */
+export const GOOGLE_WALLET_API_URL = 'https://walletobjects.googleapis.com/walletobjects/v1';
+/** Google's token endpoint, the default for `tokenUrl`. */
+export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+/** The scope a write needs. An identifier, not an address: it is the same wherever the API is. */
 const SCOPE = 'https://www.googleapis.com/auth/wallet_object.issuer';
 
 /** Google issues these for an hour. Refreshed at fifty minutes. */
@@ -43,8 +58,13 @@ const TOKEN_LIFETIME_MS = 50 * 60_000;
 
 export class GoogleWalletApi implements GoogleWalletPort {
   private token: { value: string; obtainedAt: number } | null = null;
+  private readonly apiUrl: string;
+  private readonly tokenUrl: string;
 
-  constructor(private readonly options: GoogleWalletApiOptions) {}
+  constructor(private readonly options: GoogleWalletApiOptions) {
+    this.apiUrl = address(options.apiUrl ?? GOOGLE_WALLET_API_URL, 'apiUrl');
+    this.tokenUrl = address(options.tokenUrl ?? GOOGLE_TOKEN_URL, 'tokenUrl');
+  }
 
   upsertClass(loyaltyClass: Record<string, unknown>): Promise<GoogleWriteResult> {
     return this.upsert('loyaltyClass', loyaltyClass);
@@ -62,7 +82,7 @@ export class GoogleWalletApi implements GoogleWalletPort {
     const call = this.options.fetch ?? fetch;
     const authorization = `Bearer ${await this.accessToken()}`;
 
-    const update = await call(`${BASE}/${resource}/${encodeURIComponent(id)}`, {
+    const update = await call(`${this.apiUrl}/${resource}/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { authorization, 'content-type': 'application/json' },
       body: JSON.stringify(payload),
@@ -75,7 +95,7 @@ export class GoogleWalletApi implements GoogleWalletPort {
       return { id, status: update.status, reason: await reasonOf(update), created: false };
     }
 
-    const insert = await call(`${BASE}/${resource}`, {
+    const insert = await call(`${this.apiUrl}/${resource}`, {
       method: 'POST',
       headers: { authorization, 'content-type': 'application/json' },
       body: JSON.stringify(payload),
@@ -99,7 +119,7 @@ export class GoogleWalletApi implements GoogleWalletPort {
       {
         iss: this.options.serviceAccountEmail,
         scope: SCOPE,
-        aud: TOKEN_ENDPOINT,
+        aud: this.tokenUrl,
         iat: issuedAt,
         exp: issuedAt + 3600,
       },
@@ -109,7 +129,7 @@ export class GoogleWalletApi implements GoogleWalletPort {
 
     const call = this.options.fetch ?? fetch;
 
-    const response = await call(TOKEN_ENDPOINT, {
+    const response = await call(this.tokenUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -132,6 +152,24 @@ export class GoogleWalletApi implements GoogleWalletPort {
     this.token = { value: body.access_token, obtainedAt: now.getTime() };
     return body.access_token;
   }
+}
+
+/**
+ * An address from configuration, checked once at construction: a typo is a
+ * deployment that fails at boot rather than on the first card a customer saves.
+ * A trailing slash is dropped, so `…/v1/` and `…/v1` mean the same thing.
+ */
+function address(value: string, name: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`${name} is not an address: ${value}`);
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`${name} must be an http or https address: ${value}`);
+  }
+  return value.replace(/\/+$/, '');
 }
 
 async function reasonOf(response: Response): Promise<string> {

@@ -30,6 +30,21 @@ describe('the save link', () => {
     expect(link.slice(SAVE_URL.length).split('.')).toHaveLength(3);
   });
 
+  it('points at a configured address instead, with the same token', () => {
+    const token = buildSaveToken(input());
+
+    expect(saveLink(input({ saveUrl: 'http://localhost:4817/google-wallet/save' }))).toBe(
+      `http://localhost:4817/google-wallet/save/${token}`,
+    );
+    expect(saveLink(input({ saveUrl: 'http://localhost:4817/google-wallet/save/' }))).toBe(
+      `http://localhost:4817/google-wallet/save/${token}`,
+    );
+  });
+
+  it('refuses an address that is not one', () => {
+    expect(() => saveLink(input({ saveUrl: 'localhost:4817/save' }))).toThrow(/address/);
+  });
+
   /**
    * Verified with the service account's *public* key, which is the whole point:
    * it is the same check Google performs, done with a key pair this test
