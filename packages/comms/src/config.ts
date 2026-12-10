@@ -46,19 +46,23 @@ export type WhatsAppEnv = z.infer<typeof whatsAppEnvSchema>;
  * channel, discovered by asking a customer whether they got it.
  */
 function whatsAppTemplates() {
-  return z
-    .string()
-    .transform((value, ctx) => {
-      try {
-        return JSON.parse(value.trim() || '{}') as unknown;
-      } catch {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'expected a JSON object of content SIDs by key and language',
-        });
-        return z.NEVER;
-      }
-    })
-    .pipe(z.record(z.string(), z.record(z.string(), z.string())))
-    .default('{}');
+  return (
+    z
+      .string()
+      .transform((value, ctx) => {
+        try {
+          return JSON.parse(value.trim() || '{}') as unknown;
+        } catch {
+          ctx.issues.push({
+            code: 'custom',
+            message: 'expected a JSON object of content SIDs by key and language',
+            input: value,
+          });
+          return z.NEVER;
+        }
+      })
+      .pipe(z.record(z.string(), z.record(z.string(), z.string())))
+      // Read as though it were set, so it is parsed like any other value.
+      .prefault('{}')
+  );
 }

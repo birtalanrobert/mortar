@@ -4,6 +4,37 @@ Each package carries its own version. A release publishes only the packages
 whose version is not yet on the registry; `pnpm release` asks npm and skips the
 rest.
 
+## config 2.0.0
+
+### Changed
+
+- **Built on zod 4** (4.6.7 or later). zod 3 has a high advisory,
+  GHSA-mrhx-c7xc-m3w5 (memory exhausted while validating oversized constrained
+  collections), fixed only in 4.6.6. `z`, which this package re-exports and
+  every helper returns, is now zod 4, so an application's own schema moves with
+  it: `.merge(other)` becomes `.extend(other.shape)`, `z.ZodIssueCode.custom`
+  becomes `'custom'`, and a schema type is `z.ZodType` rather than
+  `z.ZodTypeAny`. zod 4's own messages differ from zod 3's.
+- **Every helper's default is a `prefault`.** zod 4's `default` hands its value
+  out without parsing it, and given `undefined` makes the field optional, so a
+  helper called without a default would have stopped requiring its variable.
+  The default is read as though it had been set, through the same coercion and
+  checks, as under zod 3.
+- **An unset variable is reported as "Required"**, by `loadConfig` and
+  `validateConfig`, rather than in zod 4's wording about a value. A helper's
+  own message for a value it refuses is kept.
+
+## database 1.4.0, redis 1.4.0, jobs 1.7.0, comms 1.16.0
+
+### Changed
+
+- **Their environment schemas are built on `config` 2.0.0** and so on zod 4.
+  An application that composes one with its own schema moves to `config` 2 in
+  the same change; `baseEnvSchema.extend(databaseEnvSchema.shape)` replaces
+  `.merge`. The variables, their defaults and what each accepts are unchanged.
+- `comms`: `WHATSAPP_TEMPLATES` left unset still reads as no templates, now
+  with a test.
+
 ## clock 1.3.0
 
 ### Added

@@ -15,7 +15,7 @@ export const MORTAR_CONFIG = Symbol('MORTAR_CONFIG');
  */
 export const InjectConfig = () => Inject(MORTAR_CONFIG);
 
-export interface ConfigModuleOptions<T extends z.ZodTypeAny> {
+export interface ConfigModuleOptions<T extends z.ZodType> {
   /** The schema the environment must satisfy. */
   schema: T;
   /** Source of values. Defaults to `process.env`. */
@@ -52,7 +52,7 @@ export class ConfigModule {
     return MORTAR_CONFIG;
   }
 
-  static forRoot<T extends z.ZodTypeAny>(options: ConfigModuleOptions<T>): DynamicModule {
+  static forRoot<T extends z.ZodType>(options: ConfigModuleOptions<T>): DynamicModule {
     const { schema, source, logOnBoot = true, logger = console.log } = options;
 
     // Deliberately eager: this throws during module construction, not on first

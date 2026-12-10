@@ -5,7 +5,7 @@ import { envBoolean, envDuration, envInt, envString, envUrl, z } from '@birtalan
  *
  * Composed into an application's own schema:
  *
- *   const schema = baseEnvSchema.merge(databaseEnvSchema).extend({ ... });
+ *   const schema = baseEnvSchema.extend(databaseEnvSchema.shape).extend({ ... });
  */
 export const databaseEnvSchema = z.object({
   DATABASE_URL: envUrl(),

@@ -9,6 +9,7 @@ import {
   envInt,
   envList,
   envListenPort,
+  envNumber,
   envOptionalSecret,
   envOptionalUrl,
   envPort,
@@ -202,6 +203,50 @@ describe('loadConfig', () => {
     expect(onLoaded).toHaveBeenCalledOnce();
     expect(onLoaded.mock.calls[0]?.[0]).toMatchObject({ SERVICE_NAME: 'rota' });
     expect(JSON.stringify(onLoaded.mock.calls[0]?.[0])).not.toContain('supersecretvalue');
+  });
+});
+
+describe('a helper given no default', () => {
+  // zod's own `default`, handed `undefined`, would make every one of these
+  // optional: a missing DATABASE_URL would boot.
+  const schema = z.object({
+    FLAG: envBoolean(),
+    COUNT: envInt(),
+    PORT: envPort(),
+    LISTEN: envListenPort(),
+    RATIO: envNumber(),
+    TTL: envDuration(),
+    ADDRESS: envUrl(),
+    MODE: envEnum(['a', 'b']),
+    NAME: envString(),
+  });
+
+  it('requires its variable, and reports each one unset as "Required"', () => {
+    const result = validateConfig(schema, {});
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues.map((issue) => issue.path).sort()).toEqual(
+      ['ADDRESS', 'COUNT', 'FLAG', 'LISTEN', 'MODE', 'NAME', 'PORT', 'RATIO', 'TTL'].sort(),
+    );
+    expect(new Set(result.issues.map((issue) => issue.message))).toEqual(new Set(['Required']));
+  });
+
+  it('keeps the message a helper gives for a value it refuses', () => {
+    const result = validateConfig(schema.pick({ FLAG: true }), { FLAG: 'maybe' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues[0]?.message).toMatch(/expected a boolean/);
+  });
+});
+
+describe('a default', () => {
+  it('is held to the checks a value that was set is held to', () => {
+    const schema = z.object({ ADDRESS: envUrl('not an address') });
+    expect(() => loadConfig({ schema, source: {} })).toThrow(ConfigValidationError);
+  });
+
+  it('goes through the same coercion', () => {
+    const schema = z.object({ HOSTS: envList(['a', 'b']), NAME: envString('mortar') });
+    expect(loadConfig({ schema, source: {} })).toEqual({ HOSTS: ['a', 'b'], NAME: 'mortar' });
   });
 });
 

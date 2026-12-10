@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ConfigValidationError, type ConfigIssue } from './errors';
 import { redactConfig } from './redact';
 
-export interface LoadOptions<T extends z.ZodTypeAny> {
+export interface LoadOptions<T extends z.ZodType> {
   /** The schema the environment must satisfy. */
   schema: T;
   /** Source of values. Defaults to `process.env`. */
@@ -21,18 +21,12 @@ export interface LoadOptions<T extends z.ZodTypeAny> {
  * Throws `ConfigValidationError` listing **every** problem rather than the
  * first, so a misconfigured deployment is fixed in one pass instead of five.
  */
-export function loadConfig<T extends z.ZodTypeAny>(options: LoadOptions<T>): Readonly<z.infer<T>> {
+export function loadConfig<T extends z.ZodType>(options: LoadOptions<T>): Readonly<z.infer<T>> {
   const { schema, source = process.env, onLoaded } = options;
 
-  const result = schema.safeParse(source);
+  const result = schema.safeParse(source, { error: unsetIsRequired });
 
-  if (!result.success) {
-    const issues: ConfigIssue[] = result.error.issues.map((issue) => ({
-      path: issue.path.length > 0 ? issue.path.join('.') : '(root)',
-      message: issue.message,
-    }));
-    throw new ConfigValidationError(issues);
-  }
+  if (!result.success) throw new ConfigValidationError(configIssues(result.error));
 
   const config = Object.freeze(result.data as z.infer<T>);
   onLoaded?.(redactConfig(config as Record<string, unknown>));
@@ -43,19 +37,31 @@ export function loadConfig<T extends z.ZodTypeAny>(options: LoadOptions<T>): Rea
  * Validates without throwing, for tooling that needs to report rather than
  * halt — a configuration linter, or a health endpoint's diagnostic mode.
  */
-export function validateConfig<T extends z.ZodTypeAny>(
+export function validateConfig<T extends z.ZodType>(
   schema: T,
   source: Record<string, string | undefined> = process.env,
 ): { ok: true; config: z.infer<T> } | { ok: false; issues: ConfigIssue[] } {
-  const result = schema.safeParse(source);
+  const result = schema.safeParse(source, { error: unsetIsRequired });
   if (result.success) return { ok: true, config: result.data as z.infer<T> };
-  return {
-    ok: false,
-    issues: result.error.issues.map((issue) => ({
-      path: issue.path.length > 0 ? issue.path.join('.') : '(root)',
-      message: issue.message,
-    })),
-  };
+  return { ok: false, issues: configIssues(result.error) };
+}
+
+/**
+ * A variable that is not set is reported as "Required".
+ *
+ * zod's own wording, "Invalid input: expected string, received undefined", is
+ * about a value, and an unset variable has none: the person reading this at
+ * boot needs to know which line their environment is missing. A message that
+ * a helper gives for its own check is kept.
+ */
+const unsetIsRequired: z.core.$ZodErrorMap = (issue) =>
+  issue.input === undefined ? 'Required' : undefined;
+
+function configIssues(error: z.ZodError): ConfigIssue[] {
+  return error.issues.map((issue) => ({
+    path: issue.path.length > 0 ? issue.path.map(String).join('.') : '(root)',
+    message: issue.message,
+  }));
 }
 
 /**

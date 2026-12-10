@@ -9,12 +9,13 @@ Nothing else can be configured until the environment has been validated, and
 every other module below reads its options from this one.
 
 ```ts
-import { z } from 'zod';
 import { ConfigModule } from '@birtalanrobert/config/nestjs';
-import { envString, envInt, envBoolean, envDuration } from '@birtalanrobert/config';
+import { envBoolean, envDuration, envEnum, envInt, envString, z } from '@birtalanrobert/config';
 
+// `z` is zod 4, re-exported so that an application's schema and these
+// helpers are built by one copy of it.
 export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  NODE_ENV: envEnum(['development', 'test', 'production'], 'development'),
   SERVICE_NAME: envString('my-api'),
   PORT: envInt(3000),
   DATABASE_URL: envString(),

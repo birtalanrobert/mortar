@@ -6,6 +6,12 @@ import { z } from 'zod';
  * Everything in `process.env` is a string, including `"false"` — which is
  * truthy, and which is the single most common configuration bug in Node
  * applications. These helpers exist so no project writes that bug again.
+ *
+ * Every default is a `prefault`: it is read as though it had been set, so it
+ * passes through the same coercion and checks as a value from the environment.
+ * zod's own `default` hands its value out untouched, and handed `undefined` it
+ * would quietly turn a required variable into an optional one: a helper called
+ * without a default means the variable is required, and stays so.
  */
 
 /** A boolean from `true/false`, `1/0`, `yes/no`, `on/off`, case-insensitive. */
@@ -17,14 +23,15 @@ export const envBoolean = (defaultValue?: boolean) =>
       const normalized = value.trim().toLowerCase();
       if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
       if (['false', '0', 'no', 'off', ''].includes(normalized)) return false;
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+      ctx.issues.push({
+        code: 'custom',
         message: `expected a boolean (true/false, 1/0, yes/no, on/off), received "${value}"`,
+        input: value,
       });
       return z.NEVER;
     })
     .pipe(z.boolean())
-    .default(defaultValue as boolean);
+    .prefault(defaultValue as boolean);
 
 /** An integer, rejecting the silent NaN that Number("abc") produces. */
 export const envInt = (defaultValue?: number) =>
@@ -33,16 +40,17 @@ export const envInt = (defaultValue?: number) =>
     .transform((value, ctx) => {
       const parsed = typeof value === 'number' ? value : Number(value.trim());
       if (!Number.isInteger(parsed)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+        ctx.issues.push({
+          code: 'custom',
           message: `expected an integer, received "${String(value)}"`,
+          input: value,
         });
         return z.NEVER;
       }
       return parsed;
     })
     .pipe(z.number().int())
-    .default(defaultValue as number);
+    .prefault(defaultValue as number);
 
 /** A TCP port. */
 export const envPort = (defaultValue?: number) =>
@@ -66,16 +74,17 @@ export const envNumber = (defaultValue?: number) =>
     .transform((value, ctx) => {
       const parsed = typeof value === 'number' ? value : Number(value.trim());
       if (!Number.isFinite(parsed)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+        ctx.issues.push({
+          code: 'custom',
           message: `expected a number, received "${String(value)}"`,
+          input: value,
         });
         return z.NEVER;
       }
       return parsed;
     })
     .pipe(z.number())
-    .default(defaultValue as number);
+    .prefault(defaultValue as number);
 
 /** A comma-separated list, trimmed, with empty entries dropped. */
 export const envList = (defaultValue: string[] = []) =>
@@ -89,7 +98,7 @@ export const envList = (defaultValue: string[] = []) =>
             .map((entry) => entry.trim())
             .filter(Boolean),
     )
-    .default(defaultValue);
+    .prefault(defaultValue);
 
 /**
  * A duration in milliseconds, accepting either a plain number or a suffixed
@@ -103,9 +112,10 @@ export const envDuration = (defaultValue?: number) =>
       if (typeof value === 'number') return value;
       const match = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)?$/.exec(value.trim());
       if (!match) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+        ctx.issues.push({
+          code: 'custom',
           message: `expected a duration such as "500ms", "30s", "15m", "2h" or "7d", received "${value}"`,
+          input: value,
         });
         return z.NEVER;
       }
@@ -120,14 +130,10 @@ export const envDuration = (defaultValue?: number) =>
       return magnitude * (multipliers[match[2] ?? 'ms'] ?? 1);
     })
     .pipe(z.number().nonnegative())
-    .default(defaultValue as number);
+    .prefault(defaultValue as number);
 
 /** A URL, validated so a malformed connection string fails at boot. */
-export const envUrl = (defaultValue?: string) =>
-  z
-    .string()
-    .url()
-    .default(defaultValue as string);
+export const envUrl = (defaultValue?: string) => z.url().prefault(defaultValue as string);
 
 /**
  * The address of something that may not be configured: unset **or empty**
@@ -140,13 +146,13 @@ export const envUrl = (defaultValue?: string) =>
  * at start over a system nobody connected.
  */
 export const envOptionalUrl = () =>
-  z.preprocess((value) => (value === '' ? undefined : value), z.string().url().optional());
+  z.preprocess((value) => (value === '' ? undefined : value), z.url().optional());
 
 /** One of a fixed set of values. */
 export const envEnum = <T extends readonly [string, ...string[]]>(
   values: T,
   defaultValue?: T[number],
-) => z.enum(values).default(defaultValue as T[number]);
+) => z.enum(values).prefault(defaultValue as T[number]);
 
 /**
  * A required non-empty string.
@@ -164,7 +170,7 @@ export const envString = (defaultValue?: string) => {
     );
   }
 
-  return defaultValue === undefined ? z.string().min(1) : z.string().min(1).default(defaultValue);
+  return defaultValue === undefined ? z.string().min(1) : z.string().min(1).prefault(defaultValue);
 };
 
 /**
@@ -175,7 +181,7 @@ export const envString = (defaultValue?: string) => {
  * behind it is not there". A live channel, an analytics endpoint, a support
  * address — each has a page that must render perfectly without one.
  */
-export const envText = (defaultValue = '') => z.string().default(defaultValue);
+export const envText = (defaultValue = '') => z.string().prefault(defaultValue);
 
 /**
  * A secret: a required string with a minimum length, because a signing key of
